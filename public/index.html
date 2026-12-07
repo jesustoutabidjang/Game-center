@@ -530,7 +530,7 @@
         syncChannel = new BroadcastChannel('duel_chronicle_shared_channel');
         syncChannel.onmessage = (ev) => {
           if (ev.data && ev.data.type === 'SERVER_SYNC') {
-            SERVER = loadServer();
+            if (!remoteSyncEnabled) SERVER = loadServer();
             syncLivePvPFromServer();
             if (currentPlayerId) renderApp();
             else renderLoginPlayers();
@@ -559,21 +559,112 @@
       return createDefaultServerState();
     }
 
-    function saveServer(broadcast = true) {
-      SERVER.updatedAt = Date.now();
+    let remoteSyncEnabled = false;
+    let isPullingRemote = false;
+    let lastServerVersionTs = 0;
+
+    function getActiveApiBase() {
+      if (SERVER.remoteServerUrl && SERVER.remoteServerUrl.startsWith('https://')) {
+        return SERVER.remoteServerUrl.replace(/\/$/, '');
+      }
+      if (window.location && /^https?:$/.test(window.location.protocol) && window.location.hostname && window.location.hostname !== 'localhost' || (window.location && window.location.port === '3000')) {
+        return window.location.origin;
+      }
+      return '';
+    }
+
+    function updateSyncBadge(online) {
+      const badge = document.getElementById('server-sync-badge');
+      if (!badge) return;
+      if (online) {
+        badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> 실시간 공용 서버 연결됨`;
+      } else {
+        badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> 로컬 모드`;
+      }
+    }
+
+    async function pullFromRemoteServer(isInitial = false) {
+      const base = getActiveApiBase();
+      if (!base || isPullingRemote) return;
+      // Don't disrupt admin/modal typing while polling
+      const modalOpen = !document.getElementById('modal-root').classList.contains('hidden');
+      if (!isInitial && modalOpen) return;
+
+      isPullingRemote = true;
+      try {
+        const res = await fetch(base + '/api/state', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data && data.ok) {
+          remoteSyncEnabled = true;
+          updateSyncBadge(true);
+          if (data.state && data.state.cards) {
+            const incomingTs = Number(data.state.updatedAt || 0);
+            if (isInitial || incomingTs > lastServerVersionTs) {
+              SERVER = data.state;
+              lastServerVersionTs = incomingTs;
+              try { localStorage.setItem(STORAGE_KEY, JSON.stringify(SERVER)); } catch (e) {}
+              syncLivePvPFromServer();
+              if (currentPlayerId) {
+                if (!SERVER.players[currentPlayerId]) createNewPlayer(currentPlayerId);
+                renderApp();
+              } else {
+                renderLoginPlayers();
+              }
+            }
+          } else if (isInitial) {
+            // Seed empty remote server with default initial state
+            saveServer(false);
+          }
+        }
+      } catch (e) {
+        // Offline or preview sandbox: stay on localStorage seamlessly
+      } finally {
+        isPullingRemote = false;
+      }
+    }
+
+    function saveServer(broadcast = true, scope = 'all') {
+      const now = Date.now();
+      SERVER.updatedAt = now;
+      if (!SERVER.meta) SERVER.meta = { adminUpdatedAt: now, marketUpdatedAt: now, pvpUpdatedAt: now };
+      if (scope === 'admin' || scope === 'all') SERVER.meta.adminUpdatedAt = now;
+      if (scope === 'market' || scope === 'all') SERVER.meta.marketUpdatedAt = now;
+      if (scope === 'pvp' || scope === 'all') SERVER.meta.pvpUpdatedAt = now;
+      if (currentPlayerId && SERVER.players[currentPlayerId]) {
+        SERVER.players[currentPlayerId].updatedAt = now;
+      }
+      lastServerVersionTs = now;
+
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(SERVER));
       } catch (e) {}
       if (broadcast && syncChannel) {
         try { syncChannel.postMessage({ type: 'SERVER_SYNC', ts: SERVER.updatedAt }); } catch (e) {}
       }
-      // Optional remote server push if admin configured one
-      if (SERVER.remoteServerUrl && SERVER.remoteServerUrl.startsWith('https://')) {
-        fetch(SERVER.remoteServerUrl.replace(/\/$/, '') + '/api/state', {
+
+      const base = getActiveApiBase();
+      if (base) {
+        fetch(base + '/api/state', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(SERVER)
-        }).catch(() => {});
+          body: JSON.stringify({
+            state: SERVER,
+            actorId: currentPlayerId || null,
+            scope
+          })
+        })
+        .then(r => r.ok ? r.json() : null)
+        .then(data => {
+          if (data && data.ok && data.state) {
+            remoteSyncEnabled = true;
+            updateSyncBadge(true);
+            SERVER = data.state;
+            lastServerVersionTs = Number(data.state.updatedAt || now);
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(SERVER)); } catch (e) {}
+          }
+        })
+        .catch(() => {});
       }
     }
 
@@ -3814,6 +3905,8 @@
     // ==================== 19. BOOT ====================
     renderLoginPlayers();
     if (window.lucide) lucide.createIcons();
+    pullFromRemoteServer(true);
+    setInterval(() => pullFromRemoteServer(false), 2000);
   })();
   </script>
 </body>
