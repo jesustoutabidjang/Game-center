@@ -350,55 +350,110 @@
     }
 
     // ==================== 4. DEFAULT SHARED SERVER STATE ====================
+    function normalizeOptions(opts, fallback = {}) {
+      const o = opts || {};
+      return {
+        shieldAmount: Math.max(0, Number(o.shieldAmount !== undefined ? o.shieldAmount : (fallback.shieldAmount || 0))),
+        cleanseStatus: o.cleanseStatus !== undefined ? !!o.cleanseStatus : !!fallback.cleanseStatus,
+        manaGain: Math.max(0, Number(o.manaGain !== undefined ? o.manaGain : (fallback.manaGain || 0))),
+        reflectDamage: Math.max(0, Number(o.reflectDamage !== undefined ? o.reflectDamage : (fallback.reflectDamage || 0))),
+        damageReduction: Math.max(0, Number(o.damageReduction !== undefined ? o.damageReduction : (fallback.damageReduction || 0))),
+        turnRegen: Math.max(0, Number(o.turnRegen !== undefined ? o.turnRegen : (fallback.turnRegen || 0))),
+        buffAtk: Math.max(0, Number(o.buffAtk !== undefined ? o.buffAtk : (fallback.buffAtk || 0))),
+        debuffEnemyAtk: Math.max(0, Number(o.debuffEnemyAtk !== undefined ? o.debuffEnemyAtk : (fallback.debuffEnemyAtk || 0))),
+        nullifyAttack: o.nullifyAttack !== undefined ? !!o.nullifyAttack : !!fallback.nullifyAttack,
+      };
+    }
+
+    function normalizeFieldSkill(fSk) {
+      const f = fSk || {};
+      return {
+        enabled: !!f.enabled,
+        name: f.name || '',
+        status: STATUS_LIST.includes(f.status) ? f.status : '없음',
+        damage: Math.max(0, Number(f.damage || 0)),
+        heal: Math.max(0, Number(f.heal || 0)),
+        healScope: f.healScope || 'self',
+        healCount: Math.max(1, Number(f.healCount || 1)),
+      };
+    }
+
     function normalizeCard(c) {
       if (!c) return null;
       const uEff = c.uniqueEffect || '';
-      const opts = c.cardOptions || {};
-      const defaultOpts = {
-        shieldAmount: opts.shieldAmount !== undefined ? Number(opts.shieldAmount) : (c.spellType === '보호' ? Number(c.skillPower || 70) : 0),
-        cleanseStatus: opts.cleanseStatus !== undefined ? !!opts.cleanseStatus : (uEff.includes('상태이상 해제') || c.spellType === '보호'),
-        manaGain: opts.manaGain !== undefined ? Number(opts.manaGain) : (uEff.includes('마나 +2') ? 2 : 0),
-        reflectDamage: opts.reflectDamage !== undefined ? Number(opts.reflectDamage) : (uEff.includes('반사 데미지 15') ? 15 : 0),
-        damageReduction: opts.damageReduction !== undefined ? Number(opts.damageReduction) : (uEff.includes('데미지 10 감소') ? 10 : 0),
-        turnRegen: opts.turnRegen !== undefined ? Number(opts.turnRegen) : (uEff.includes('체력 15 회복') ? 15 : (c.spellType === '지속' ? 20 : 0)),
-        buffAtk: opts.buffAtk !== undefined ? Number(opts.buffAtk) : (c.spellType === '지속' ? Number(c.skillPower || 25) : 0),
-        debuffEnemyAtk: opts.debuffEnemyAtk !== undefined ? Number(opts.debuffEnemyAtk) : 0,
-        nullifyAttack: opts.nullifyAttack !== undefined ? !!opts.nullifyAttack : (c.spellType === '함정-반격'),
+      const fallbackOpts = {
+        shieldAmount: c.spellType === '보호' ? Number(c.skillPower || 70) : 0,
+        cleanseStatus: uEff.includes('상태이상 해제') || c.spellType === '보호',
+        manaGain: uEff.includes('마나 +2') ? 2 : 0,
+        reflectDamage: uEff.includes('반사 데미지 15') ? 15 : 0,
+        damageReduction: uEff.includes('데미지 10 감소') ? 10 : 0,
+        turnRegen: uEff.includes('체력 15 회복') ? 15 : (c.spellType === '지속' ? 20 : 0),
+        buffAtk: c.spellType === '지속' ? Number(c.skillPower || 25) : 0,
+        debuffEnemyAtk: 0,
+        nullifyAttack: c.spellType === '함정-반격',
       };
-      const uSk = c.uniqueSkill || {};
-      const fSk = c.fieldSkill || {};
       return {
         ...c,
-        lifestealAmount: Number(c.lifestealAmount || (uEff.includes('흡혈') ? 25 : 0)),
-        lifestealOnBasic: c.lifestealOnBasic !== undefined ? !!c.lifestealOnBasic : uEff.includes('흡혈'),
-        skillHeal: Number(c.skillHeal || 0),
+        description: c.description !== undefined ? c.description : (c.uniqueEffect || ''),
+        lifestealAmount: Math.max(0, Number(c.lifestealAmount || 0)),
+        lifestealOnBasic: !!c.lifestealOnBasic,
+        skillCooldown: Math.max(0, Number(c.skillCooldown !== undefined ? c.skillCooldown : 0)),
+        skillMaxUses: Math.max(0, Number(c.skillMaxUses !== undefined ? c.skillMaxUses : 0)),
+        skillHeal: Math.max(0, Number(c.skillHeal || 0)),
         skillHealScope: c.skillHealScope || 'self',
         skillHealCount: Math.max(1, Number(c.skillHealCount || 1)),
-        uniqueSkill: {
-          name: uSk.name || '',
-          damage: Number(uSk.damage || 0),
-          heal: Number(uSk.heal || 0),
-          healScope: uSk.healScope || 'self',
-          healCount: Math.max(1, Number(uSk.healCount || 1)),
-          cooldown: Math.max(0, Number(uSk.cooldown !== undefined ? uSk.cooldown : 3)),
-          maxUses: Math.max(0, Number(uSk.maxUses !== undefined ? uSk.maxUses : 2)),
-        },
-        fieldSkill: {
-          enabled: !!fSk.enabled,
-          name: fSk.name || '',
-          status: (STATUS_LIST.includes(fSk.status) ? fSk.status : '없음'),
-          damage: Number(fSk.damage || 0),
-          heal: Number(fSk.heal || 0),
-          healScope: fSk.healScope || 'self',
-          healCount: Math.max(1, Number(fSk.healCount || 1)),
-        },
-        cardOptions: defaultOpts,
+        fieldSkill: normalizeFieldSkill(c.fieldSkill),
+        cardOptions: normalizeOptions(c.cardOptions, fallbackOpts),
       };
+    }
+
+    function normalizeBoss(b) {
+      if (!b) return null;
+      return {
+        ...b,
+        description: b.description || '강력한 힘을 지닌 차원의 보스 몬스터입니다.',
+        skillCooldown: Math.max(0, Number(b.skillCooldown !== undefined ? b.skillCooldown : 2)),
+        skillMaxUses: Math.max(0, Number(b.skillMaxUses !== undefined ? b.skillMaxUses : 0)),
+        skillHeal: Math.max(0, Number(b.skillHeal || 0)),
+        lifestealAmount: Math.max(0, Number(b.lifestealAmount || 0)),
+        lifestealOnBasic: !!b.lifestealOnBasic,
+        fieldSkill: normalizeFieldSkill(b.fieldSkill),
+        cardOptions: normalizeOptions(b.cardOptions, {}),
+      };
+    }
+
+    function getDefaultAIDifficulties() {
+      return [
+        {
+          id: 'ai_easy', name: '초급 듀얼리스트', desc: '기본 카드 위주의 입문용 AI 덱입니다.',
+          rewardCoins: 20, enhanceLevel: 0, smartSkillChance: 0.35,
+          unitCardIds: ['c_fire_imp', 'c_water_sprite', 'c_grass_slime', 'c_normal_golem'],
+          specialCardIds: ['c_spell_aegis', 'c_trap_thunder']
+        },
+        {
+          id: 'ai_normal', name: '중급 듀얼 마스터', desc: 'SR~SSR 카드와 함정이 조합된 표준 AI 덱입니다.',
+          rewardCoins: 30, enhanceLevel: 1, smartSkillChance: 0.55,
+          unitCardIds: ['c_water_leviathan', 'c_grass_elk', 'c_dark_reaper', 'c_normal_golem'],
+          specialCardIds: ['c_spell_meteor', 'c_trap_mirror']
+        },
+        {
+          id: 'ai_hard', name: '상급 전설의 결투자', desc: 'UR 등급 강화 카드와 필드 스킬로 무장한 최강 AI입니다.',
+          rewardCoins: 55, enhanceLevel: 2, smartSkillChance: 0.8,
+          unitCardIds: ['c_fire_dragon', 'c_light_paladin', 'c_water_leviathan', 'c_dark_reaper'],
+          specialCardIds: ['c_spell_sanctuary', 'c_trap_mirror']
+        }
+      ];
+    }
+
+    function ensureServerStructures() {
+      if (!SERVER.aiDifficulties || !Array.isArray(SERVER.aiDifficulties) || SERVER.aiDifficulties.length === 0) {
+        SERVER.aiDifficulties = getDefaultAIDifficulties();
+      }
     }
 
     function createDefaultServerState() {
       return {
-        version: 2,
+        version: 3,
         adminPassword: 'admin1234',
         remoteServerUrl: '',
         settings: {
@@ -414,158 +469,175 @@
           enhanceCosts: { N: 120, R: 280, SR: 550, SSR: 1100, UR: 2200 },
         },
         cards: [
-          // --- UNIT CARDS ---
           {
             id: 'c_fire_dragon', name: '홍련의 인페르노 드래곤', type: '유닛', rarity: 'UR', attr: '불',
-            mana: 4, hp: 280, atk: 95, skillName: '지옥불 브레스', skillMana: 3, skillPower: 130,
+            mana: 4, hp: 280, atk: 95, skillName: '지옥불 브레스', skillMana: 3, skillPower: 135,
+            skillCooldown: 2, skillMaxUses: 3, skillHeal: 0, skillHealScope: 'self', skillHealCount: 1,
             statusEffect: '화상', lifestealAmount: 15, lifestealOnBasic: true,
-            uniqueSkill: { name: '인페르노 노바', damage: 145, heal: 0, healScope: 'self', healCount: 1, cooldown: 3, maxUses: 2 },
             fieldSkill: { enabled: true, name: '화염 강림', status: '화상', damage: 25, heal: 0, healScope: 'self', healCount: 1 },
             cardOptions: { shieldAmount: 0, cleanseStatus: false, manaGain: 0, reflectDamage: 0, damageReduction: 0, turnRegen: 0, buffAtk: 0, debuffEnemyAtk: 0, nullifyAttack: false },
-            uniqueEffect: '필드 등장 시 상대 화상+25 피해 / 공격 시 흡혈 15',
+            description: '화산의 심장에서 깨어난 홍련의 드래곤. 등장 시 화상을 걸고 공격마다 흡혈합니다.',
+            uniqueEffect: '필드 등장 시 화상+25 피해 / 공격 시 흡혈 15',
             spellType: '없음', img: ART.fire, enhanceAtk: 18, enhanceHp: 35, enhanceSkill: 22, isBossExclusive: false
           },
           {
             id: 'c_water_leviathan', name: '심해의 빙결 레비아탄', type: '유닛', rarity: 'SSR', attr: '물',
-            mana: 4, hp: 260, atk: 82, skillName: '절대영도 해일', skillMana: 3, skillPower: 110,
+            mana: 4, hp: 260, atk: 82, skillName: '절대영도 치유 해일', skillMana: 3, skillPower: 105,
+            skillCooldown: 2, skillMaxUses: 3, skillHeal: 55, skillHealScope: 'select', skillHealCount: 2,
             statusEffect: '빙결', lifestealAmount: 0, lifestealOnBasic: false,
-            uniqueSkill: { name: '심해의 치유수', damage: 0, heal: 75, healScope: 'select', healCount: 2, cooldown: 2, maxUses: 3 },
             fieldSkill: { enabled: true, name: '치유의 해류', status: '없음', damage: 0, heal: 40, healScope: 'select', healCount: 2 },
             cardOptions: { shieldAmount: 0, cleanseStatus: false, manaGain: 0, reflectDamage: 0, damageReduction: 0, turnRegen: 15, buffAtk: 0, debuffEnemyAtk: 0, nullifyAttack: false },
+            description: '심해의 얼음 수호신. 적을 빙결시키며 아군 2장을 선택해 치유합니다.',
             uniqueEffect: '매 턴 체력 +15 재생 / 아군 2장 선택 치료',
             spellType: '없음', img: ART.water, enhanceAtk: 15, enhanceHp: 32, enhanceSkill: 18, isBossExclusive: false
           },
           {
             id: 'c_light_paladin', name: '천공의 성기사 아크엔젤', type: '유닛', rarity: 'UR', attr: '빛',
-            mana: 4, hp: 270, atk: 90, skillName: '심판의 성광검', skillMana: 3, skillPower: 125,
+            mana: 4, hp: 270, atk: 90, skillName: '심판의 성광검', skillMana: 3, skillPower: 120,
+            skillCooldown: 3, skillMaxUses: 2, skillHeal: 45, skillHealScope: 'all', skillHealCount: 4,
             statusEffect: '기절', lifestealAmount: 0, lifestealOnBasic: false,
-            uniqueSkill: { name: '천상의 성광 치유', damage: 90, heal: 50, healScope: 'all', healCount: 4, cooldown: 3, maxUses: 2 },
             fieldSkill: { enabled: true, name: '성광의 축복', status: '없음', damage: 0, heal: 35, healScope: 'all', healCount: 4 },
             cardOptions: { shieldAmount: 30, cleanseStatus: false, manaGain: 2, reflectDamage: 0, damageReduction: 0, turnRegen: 0, buffAtk: 0, debuffEnemyAtk: 0, nullifyAttack: false },
-            uniqueEffect: '소환 시 마나 +2, 보호막 +30 / 아군 전체 회복 필드스킬',
+            description: '천계에서 강림한 대천사 기사. 등장 시 아군 전체를 치유하고 마나를 회복합니다.',
+            uniqueEffect: '소환 시 마나 +2, 보호막 +30 / 아군 전체 회복',
             spellType: '없음', img: ART.light, enhanceAtk: 16, enhanceHp: 34, enhanceSkill: 20, isBossExclusive: false
           },
           {
             id: 'c_grass_elk', name: '에메랄드 숲의 수호령', type: '유닛', rarity: 'SR', attr: '풀',
-            mana: 3, hp: 230, atk: 70, skillName: '맹독 가시덩굴', skillMana: 2, skillPower: 95,
+            mana: 3, hp: 230, atk: 70, skillName: '생명의 가시덩굴', skillMana: 2, skillPower: 90,
+            skillCooldown: 2, skillMaxUses: 0, skillHeal: 40, skillHealScope: 'all', skillHealCount: 4,
             statusEffect: '독', lifestealAmount: 0, lifestealOnBasic: false,
-            uniqueSkill: { name: '생명의 숲', damage: 0, heal: 55, healScope: 'all', healCount: 4, cooldown: 2, maxUses: 2 },
             fieldSkill: { enabled: true, name: '독안개 전개', status: '독', damage: 15, heal: 0, healScope: 'self', healCount: 1 },
             cardOptions: { shieldAmount: 0, cleanseStatus: false, manaGain: 0, reflectDamage: 15, damageReduction: 0, turnRegen: 0, buffAtk: 0, debuffEnemyAtk: 0, nullifyAttack: false },
-            uniqueEffect: '피격 시 반사 데미지 15 / 아군 전체 회복 고유스킬',
+            description: '고대 숲을 지키는 신수. 피격 시 반사 피해를 주고 아군 전체를 치유합니다.',
+            uniqueEffect: '피격 시 반사 데미지 15 / 아군 전체 치유',
             spellType: '없음', img: ART.grass, enhanceAtk: 12, enhanceHp: 28, enhanceSkill: 15, isBossExclusive: false
           },
           {
             id: 'c_dark_reaper', name: '심연의 그림자 사신', type: '유닛', rarity: 'SSR', attr: '어둠',
             mana: 3, hp: 240, atk: 88, skillName: '암흑 뇌격 참격', skillMana: 3, skillPower: 118,
+            skillCooldown: 2, skillMaxUses: 3, skillHeal: 0, skillHealScope: 'self', skillHealCount: 1,
             statusEffect: '마비', lifestealAmount: 30, lifestealOnBasic: true,
-            uniqueSkill: { name: '영혼 수확', damage: 125, heal: 40, healScope: 'self', healCount: 1, cooldown: 2, maxUses: 2 },
             fieldSkill: { enabled: false, name: '', status: '없음', damage: 0, heal: 0, healScope: 'self', healCount: 1 },
             cardOptions: { shieldAmount: 0, cleanseStatus: false, manaGain: 0, reflectDamage: 0, damageReduction: 0, turnRegen: 0, buffAtk: 0, debuffEnemyAtk: 10, nullifyAttack: false },
-            uniqueEffect: '기본 공격 및 스킬 시 흡혈 30 / 영혼 수확',
+            description: '어둠 속에서 영혼을 거두는 사신. 기본 공격과 스킬 모두 강력한 흡혈이 발동합니다.',
+            uniqueEffect: '기본 공격·스킬 흡혈 30 / 상대 공격력 -10',
             spellType: '없음', img: ART.dark, enhanceAtk: 15, enhanceHp: 26, enhanceSkill: 18, isBossExclusive: false
           },
           {
             id: 'c_fire_imp', name: '화산의 불꽃 임프', type: '유닛', rarity: 'N', attr: '불',
             mana: 2, hp: 165, atk: 55, skillName: '불씨 던지기', skillMana: 2, skillPower: 75,
+            skillCooldown: 1, skillMaxUses: 0, skillHeal: 0, skillHealScope: 'self', skillHealCount: 1,
             statusEffect: '화상', lifestealAmount: 0, lifestealOnBasic: false,
-            uniqueSkill: { name: '화염 돌격', damage: 85, heal: 0, healScope: 'self', healCount: 1, cooldown: 2, maxUses: 2 },
             fieldSkill: { enabled: false, name: '', status: '없음', damage: 0, heal: 0, healScope: 'self', healCount: 1 },
             cardOptions: { shieldAmount: 0, cleanseStatus: false, manaGain: 0, reflectDamage: 0, damageReduction: 0, turnRegen: 0, buffAtk: 0, debuffEnemyAtk: 0, nullifyAttack: false },
+            description: '장난기 넘치는 화산의 작은 정령. 적은 마나로 화상을 겁니다.',
             uniqueEffect: '없음',
             spellType: '없음', img: ART.fire, enhanceAtk: 10, enhanceHp: 20, enhanceSkill: 12, isBossExclusive: false
           },
           {
             id: 'c_water_sprite', name: '수정 물결 정령', type: '유닛', rarity: 'R', attr: '물',
-            mana: 2, hp: 190, atk: 60, skillName: '서리 물대포', skillMana: 2, skillPower: 82,
+            mana: 2, hp: 190, atk: 60, skillName: '서리 물방울 치유', skillMana: 2, skillPower: 78,
+            skillCooldown: 1, skillMaxUses: 0, skillHeal: 45, skillHealScope: 'select', skillHealCount: 1,
             statusEffect: '빙결', lifestealAmount: 0, lifestealOnBasic: false,
-            uniqueSkill: { name: '물방울 치유', damage: 0, heal: 50, healScope: 'select', healCount: 1, cooldown: 2, maxUses: 3 },
             fieldSkill: { enabled: false, name: '', status: '없음', damage: 0, heal: 0, healScope: 'self', healCount: 1 },
             cardOptions: { shieldAmount: 0, cleanseStatus: false, manaGain: 0, reflectDamage: 0, damageReduction: 0, turnRegen: 10, buffAtk: 0, debuffEnemyAtk: 0, nullifyAttack: false },
+            description: '맑은 물결의 정령. 스킬로 아군 1장을 선택해 체력을 회복시킵니다.',
             uniqueEffect: '매 턴 체력 +10 재생 / 아군 1장 선택 치유',
             spellType: '없음', img: ART.water, enhanceAtk: 11, enhanceHp: 24, enhanceSkill: 14, isBossExclusive: false
           },
           {
             id: 'c_grass_slime', name: '포자 숲 파수꾼', type: '유닛', rarity: 'N', attr: '풀',
             mana: 2, hp: 175, atk: 52, skillName: '독포자 분사', skillMana: 2, skillPower: 72,
+            skillCooldown: 1, skillMaxUses: 0, skillHeal: 25, skillHealScope: 'self', skillHealCount: 1,
             statusEffect: '독', lifestealAmount: 10, lifestealOnBasic: false,
-            uniqueSkill: { name: '포자 재생', damage: 0, heal: 45, healScope: 'self', healCount: 1, cooldown: 2, maxUses: 2 },
             fieldSkill: { enabled: false, name: '', status: '없음', damage: 0, heal: 0, healScope: 'self', healCount: 1 },
             cardOptions: { shieldAmount: 0, cleanseStatus: false, manaGain: 0, reflectDamage: 0, damageReduction: 0, turnRegen: 0, buffAtk: 0, debuffEnemyAtk: 0, nullifyAttack: false },
+            description: '독 포자를 뿜는 숲의 파수꾼. 스킬 사용 시 흡혈과 자가 회복을 합니다.',
             uniqueEffect: '스킬 공격 시 흡혈 10',
             spellType: '없음', img: ART.grass, enhanceAtk: 9, enhanceHp: 22, enhanceSkill: 12, isBossExclusive: false
           },
           {
             id: 'c_normal_golem', name: '고대 강철 듀얼 골렘', type: '유닛', rarity: 'R', attr: '노말',
             mana: 3, hp: 225, atk: 64, skillName: '메가톤 크래시', skillMana: 2, skillPower: 88,
+            skillCooldown: 2, skillMaxUses: 0, skillHeal: 0, skillHealScope: 'self', skillHealCount: 1,
             statusEffect: '마비', lifestealAmount: 0, lifestealOnBasic: false,
-            uniqueSkill: { name: '강철 방벽 전개', damage: 60, heal: 30, healScope: 'self', healCount: 1, cooldown: 3, maxUses: 2 },
             fieldSkill: { enabled: false, name: '', status: '없음', damage: 0, heal: 0, healScope: 'self', healCount: 1 },
             cardOptions: { shieldAmount: 25, cleanseStatus: false, manaGain: 0, reflectDamage: 0, damageReduction: 10, turnRegen: 0, buffAtk: 0, debuffEnemyAtk: 0, nullifyAttack: false },
+            description: '단단한 고대 강철 골렘. 받는 모든 피해를 줄이고 소환 시 보호막을 얻습니다.',
             uniqueEffect: '받는 모든 데미지 10 감소 / 소환 시 보호막 +25',
             spellType: '없음', img: ART.light, enhanceAtk: 10, enhanceHp: 30, enhanceSkill: 14, isBossExclusive: false
           },
-          // --- SPELL & TRAP CARDS ---
           {
             id: 'c_spell_meteor', name: '파멸의 화염 유성', type: '마법', rarity: 'SR', attr: '불',
             mana: 3, hp: 0, atk: 0, skillName: '메테오 스트라이크', skillMana: 3, skillPower: 95,
+            skillCooldown: 0, skillMaxUses: 0, skillHeal: 0, skillHealScope: 'self', skillHealCount: 1,
             statusEffect: '화상', lifestealAmount: 0, lifestealOnBasic: false,
             cardOptions: { shieldAmount: 0, cleanseStatus: false, manaGain: 0, reflectDamage: 0, damageReduction: 0, turnRegen: 0, buffAtk: 0, debuffEnemyAtk: 15, nullifyAttack: false },
-            uniqueEffect: '상대 유닛에게 화염 직격 + 화상 + 상대 공격력 -15',
+            description: '하늘에서 불타는 유성을 떨어뜨려 상대 유닛을 강타하고 공격력을 약화시킵니다.',
+            uniqueEffect: '상대 유닛에게 화염 직격 + 화상 + 공격력 -15',
             spellType: '공격', img: ART.magic, enhanceAtk: 0, enhanceHp: 0, enhanceSkill: 16, isBossExclusive: false
           },
           {
             id: 'c_spell_aegis', name: '성스러운 수호 방벽', type: '마법', rarity: 'R', attr: '빛',
             mana: 2, hp: 0, atk: 0, skillName: '이지스 실드', skillMana: 2, skillPower: 70,
-            skillHeal: 40, skillHealScope: 'select', skillHealCount: 1,
+            skillCooldown: 0, skillMaxUses: 0, skillHeal: 40, skillHealScope: 'select', skillHealCount: 1,
             statusEffect: '없음', lifestealAmount: 0, lifestealOnBasic: false,
             cardOptions: { shieldAmount: 70, cleanseStatus: true, manaGain: 0, reflectDamage: 0, damageReduction: 0, turnRegen: 0, buffAtk: 0, debuffEnemyAtk: 0, nullifyAttack: false },
-            uniqueEffect: '아군에게 70 보호막 부여 + 상태이상 완전 해제 + 아군 1장 40 회복',
+            description: '아군에게 견고한 70 보호막을 씌우고 모든 상태이상을 정화합니다.',
+            uniqueEffect: '아군 보호막 +70 + 상태이상 해제 + 아군 1장 40 회복',
             spellType: '보호', img: ART.magic, enhanceAtk: 0, enhanceHp: 0, enhanceSkill: 15, isBossExclusive: false
           },
           {
             id: 'c_spell_sanctuary', name: '영원의 마력 성소', type: '마법', rarity: 'SR', attr: '풀',
             mana: 3, hp: 0, atk: 0, skillName: '지속 마력 필드', skillMana: 3, skillPower: 25,
+            skillCooldown: 0, skillMaxUses: 0, skillHeal: 0, skillHealScope: 'self', skillHealCount: 1,
             statusEffect: '없음', lifestealAmount: 0, lifestealOnBasic: false,
             cardOptions: { shieldAmount: 0, cleanseStatus: false, manaGain: 1, reflectDamage: 0, damageReduction: 0, turnRegen: 20, buffAtk: 25, debuffEnemyAtk: 0, nullifyAttack: false },
-            uniqueEffect: '필드 지속: 매 턴 아군 ATK +25, 체력 +20 회복, 발동 시 마나 +1',
+            description: '필드에 영구히 남아 매 턴 아군 유닛을 강화하고 치유하는 신성한 성소입니다.',
+            uniqueEffect: '필드 지속: 매 턴 아군 ATK +25, 체력 +20 회복, 마나 +1',
             spellType: '지속', img: ART.magic, enhanceAtk: 0, enhanceHp: 0, enhanceSkill: 8, isBossExclusive: false
           },
           {
             id: 'c_trap_mirror', name: '성스러운 거울의 힘', type: '함정', rarity: 'SSR', attr: '어둠',
             mana: 2, hp: 0, atk: 0, skillName: '미러 포스 반격', skillMana: 2, skillPower: 85,
+            skillCooldown: 0, skillMaxUses: 0, skillHeal: 0, skillHealScope: 'self', skillHealCount: 1,
             statusEffect: '기절', lifestealAmount: 0, lifestealOnBasic: false,
             cardOptions: { shieldAmount: 0, cleanseStatus: false, manaGain: 0, reflectDamage: 0, damageReduction: 0, turnRegen: 0, buffAtk: 0, debuffEnemyAtk: 0, nullifyAttack: true },
-            uniqueEffect: '상대 공격/스킬 시 선후 룰렛 발동! 승리 시 공격 무효화 + 반격 85 & 기절',
+            description: '상대의 공격을 거울로 되받아치는 최강의 반격 함정 카드입니다.',
+            uniqueEffect: '선후 룰렛 승리 시 공격 무효화 + 반격 85 & 기절',
             spellType: '함정-반격', img: ART.magic, enhanceAtk: 0, enhanceHp: 0, enhanceSkill: 15, isBossExclusive: false
           },
           {
             id: 'c_trap_thunder', name: '뇌격의 속박진', type: '함정', rarity: 'R', attr: '물',
             mana: 2, hp: 0, atk: 0, skillName: '번개 함정 발동', skillMana: 2, skillPower: 65,
+            skillCooldown: 0, skillMaxUses: 0, skillHeal: 0, skillHealScope: 'self', skillHealCount: 1,
             statusEffect: '마비', lifestealAmount: 0, lifestealOnBasic: false,
             cardOptions: { shieldAmount: 0, cleanseStatus: false, manaGain: 0, reflectDamage: 0, damageReduction: 0, turnRegen: 0, buffAtk: 0, debuffEnemyAtk: 0, nullifyAttack: true },
-            uniqueEffect: '상대 공격 시 선후 룰렛 발동! 승리 시 공격 무효화 + 65 데미지 + 마비',
+            description: '번개 마법진으로 상대의 공격을 차단하고 마비를 거는 함정 카드입니다.',
+            uniqueEffect: '선후 룰렛 승리 시 공격 무효화 + 65 데미지 + 마비',
             spellType: '함정-반격', img: ART.magic, enhanceAtk: 0, enhanceHp: 0, enhanceSkill: 12, isBossExclusive: false
           },
-          // --- BOSS EXCLUSIVE CARDS (☠️ - NOT IN GACHA) ---
           {
             id: 'c_boss_ifrit', name: '☠️ 초열의 파수꾼 이프리트', type: '유닛', rarity: 'UR', attr: '불',
-            mana: 4, hp: 310, atk: 105, skillName: '종말의 화염폭풍', skillMana: 3, skillPower: 145,
+            mana: 4, hp: 310, atk: 105, skillName: '종말의 화염폭풍', skillMana: 3, skillPower: 150,
+            skillCooldown: 2, skillMaxUses: 3, skillHeal: 0, skillHealScope: 'self', skillHealCount: 1,
             statusEffect: '화상', lifestealAmount: 20, lifestealOnBasic: true,
-            uniqueSkill: { name: '종말의 불기둥', damage: 160, heal: 0, healScope: 'self', healCount: 1, cooldown: 3, maxUses: 2 },
             fieldSkill: { enabled: true, name: '초열 영역', status: '화상', damage: 35, heal: 0, healScope: 'self', healCount: 1 },
             cardOptions: { shieldAmount: 0, cleanseStatus: false, manaGain: 0, reflectDamage: 10, damageReduction: 0, turnRegen: 0, buffAtk: 0, debuffEnemyAtk: 0, nullifyAttack: false },
-            uniqueEffect: '보스 전용: 등장 시 초열 화상 + 공격 시 흡혈 20',
+            description: '1단계 보스 토벌 시 최초 1회만 획득할 수 있는 전설의 화염 군주 카드입니다.',
+            uniqueEffect: '보스 전용: 등장 시 화상+35 피해 / 공격 시 흡혈 20',
             spellType: '없음', img: ART.fire, enhanceAtk: 22, enhanceHp: 40, enhanceSkill: 25, isBossExclusive: true
           },
           {
             id: 'c_boss_eclipse', name: '☠️ 공허의 마왕 이클립스', type: '유닛', rarity: 'UR', attr: '어둠',
-            mana: 5, hp: 350, atk: 118, skillName: '어비스 이클립스', skillMana: 4, skillPower: 165,
+            mana: 5, hp: 350, atk: 118, skillName: '어비스 이클립스', skillMana: 4, skillPower: 170,
+            skillCooldown: 3, skillMaxUses: 2, skillHeal: 50, skillHealScope: 'self', skillHealCount: 1,
             statusEffect: '기절', lifestealAmount: 40, lifestealOnBasic: true,
-            uniqueSkill: { name: '공허의 붕괴', damage: 185, heal: 60, healScope: 'self', healCount: 1, cooldown: 3, maxUses: 2 },
             fieldSkill: { enabled: true, name: '어둠의 지배', status: '기절', damage: 30, heal: 0, healScope: 'self', healCount: 1 },
             cardOptions: { shieldAmount: 40, cleanseStatus: false, manaGain: 0, reflectDamage: 0, damageReduction: 15, turnRegen: 0, buffAtk: 0, debuffEnemyAtk: 20, nullifyAttack: false },
-            uniqueEffect: '보스 전용: 등장 시 기절+30 피해 / 공격 시 흡혈 40 / 피해감소 15',
+            description: '2단계 보스 최초 토벌 보상으로만 주어지는 공허의 지배자 카드입니다.',
+            uniqueEffect: '보스 전용: 등장 시 기절+30 피해 / 흡혈 40 / 피해감소 15',
             spellType: '없음', img: ART.dark, enhanceAtk: 25, enhanceHp: 45, enhanceSkill: 30, isBossExclusive: true
           }
         ],
@@ -595,15 +667,24 @@
         bosses: [
           {
             id: 'boss_1', stage: 1, name: '초열의 파수꾼 이프리트', attr: '불',
-            hp: 420, atk: 88, skillName: '지옥불 기둥', skillPower: 115, statusEffect: '화상',
+            description: '용암 성채를 지키는 화염의 거신. 등장과 동시에 화상을 부여하고 매 턴 불꽃으로 압박합니다.',
+            hp: 420, atk: 88, skillName: '지옥불 기둥', skillPower: 115, skillCooldown: 2, skillMaxUses: 0, skillHeal: 0,
+            statusEffect: '화상', lifestealAmount: 15, lifestealOnBasic: false,
+            fieldSkill: { enabled: true, name: '용암 분출', status: '화상', damage: 25, heal: 0, healScope: 'self', healCount: 1 },
+            cardOptions: { shieldAmount: 40, cleanseStatus: false, manaGain: 0, reflectDamage: 10, damageReduction: 0, turnRegen: 0, buffAtk: 0, debuffEnemyAtk: 0, nullifyAttack: false },
             img: ART.fire, rewardCoins: 500, rewardCardId: 'c_boss_ifrit'
           },
           {
             id: 'boss_2', stage: 2, name: '공허의 마왕 이클립스', attr: '어둠',
-            hp: 650, atk: 112, skillName: '심연의 멸망파', skillPower: 145, statusEffect: '기절',
+            description: '모든 빛을 삼키는 공허의 지배자. 강력한 흡혈과 피해 감소로 도전자를 시험합니다.',
+            hp: 650, atk: 112, skillName: '심연의 멸망파', skillPower: 145, skillCooldown: 2, skillMaxUses: 0, skillHeal: 40,
+            statusEffect: '기절', lifestealAmount: 30, lifestealOnBasic: true,
+            fieldSkill: { enabled: true, name: '공허의 장막', status: '독', damage: 30, heal: 0, healScope: 'self', healCount: 1 },
+            cardOptions: { shieldAmount: 60, cleanseStatus: false, manaGain: 0, reflectDamage: 0, damageReduction: 15, turnRegen: 15, buffAtk: 0, debuffEnemyAtk: 10, nullifyAttack: false },
             img: ART.dark, rewardCoins: 1200, rewardCardId: 'c_boss_eclipse'
           }
         ],
+        aiDifficulties: getDefaultAIDifficulties(),
         quests: [
           { id: 'q_daily_battle', category: '일일 퀘스트', title: '배틀 승리 1회 달성', metric: 'battle_win', target: 1, rewardCoins: 150 },
           { id: 'q_daily_gacha',  category: '일일 퀘스트', title: '카드 뽑기 5회 진행', metric: 'gacha_pull', target: 5, rewardCoins: 300 },
@@ -976,7 +1057,10 @@
             <button onclick="window.__closeModal()" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300">✕</button>
           </div>
           <div class="grid sm:grid-cols-2 gap-4">
-            <img src="${def.img || ART.magic}" alt="${def.name}" class="w-full rounded-xl border border-white/15 object-cover aspect-[4/3]" />
+            <div class="space-y-2.5">
+              <img src="${def.img || ART.magic}" alt="${def.name}" class="w-full rounded-xl border border-white/15 object-cover aspect-[4/3]" />
+              ${def.description ? `<div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800 text-xs text-slate-300 leading-relaxed">📖 ${def.description}</div>` : ''}
+            </div>
             <div class="space-y-2.5 text-xs">
               <div class="grid grid-cols-3 gap-2">
                 <div class="bg-slate-900 p-2 rounded-xl border border-slate-800 text-center">
@@ -992,19 +1076,15 @@
                   <div class="text-base font-black text-emerald-300">❤️ ${def.hp}</div>
                 </div>
               </div>
-              <div class="bg-slate-900/90 p-2.5 rounded-xl border border-slate-800 space-y-1">
-                <div class="font-bold text-amber-300">⚡ 기본 스킬: ${def.skillName} (마나 ${def.skillMana} / 위력 ${def.skillPower})</div>
+              <div class="bg-slate-900/90 p-2.5 rounded-xl border border-amber-500/30 space-y-1">
+                <div class="font-bold text-amber-300">⚡ 스킬: ${def.skillName} (마나 ${def.skillMana} · 위력 ${def.skillPower})</div>
+                <div class="text-[11px] text-slate-300">
+                  쿨타임: <b>${def.skillCooldown > 0 ? `${def.skillCooldown}턴` : '없음'}</b> ·
+                  최대 횟수: <b>${def.skillMaxUses > 0 ? `${def.skillMaxUses}회` : '무제한'}</b>
+                </div>
+                ${def.skillHeal > 0 ? `<div class="text-[11px] text-emerald-300 font-bold">💚 회복 +${def.skillHeal} (${formatHealScope(def.skillHealScope, def.skillHealCount)})</div>` : ''}
                 <div class="text-slate-300">상태이상: <b class="text-white">${def.statusEffect}</b> ${def.lifestealAmount > 0 ? `· <span class="text-rose-300 font-bold">🩸 흡혈 ${def.lifestealAmount}${def.lifestealOnBasic ? ' (기본공격 포함)' : ''}</span>` : ''}</div>
               </div>
-              ${def.uniqueSkill && def.uniqueSkill.name ? `
-                <div class="bg-purple-950/40 p-2.5 rounded-xl border border-purple-500/35 space-y-0.5">
-                  <div class="font-bold text-purple-300">🌟 고유 스킬: ${def.uniqueSkill.name} (쿨타임 ${def.uniqueSkill.cooldown}턴 · ${def.uniqueSkill.maxUses === 0 ? '무제한' : `최대 ${def.uniqueSkill.maxUses}회`})</div>
-                  <div class="text-slate-200 text-[11px]">
-                    ${def.uniqueSkill.damage > 0 ? `⚔️ 데미지 ${def.uniqueSkill.damage} ` : ''}
-                    ${def.uniqueSkill.heal > 0 ? `💚 회복 +${def.uniqueSkill.heal} (${formatHealScope(def.uniqueSkill.healScope, def.uniqueSkill.healCount)})` : ''}
-                  </div>
-                </div>
-              ` : ''}
               ${def.fieldSkill && def.fieldSkill.enabled ? `
                 <div class="bg-emerald-950/40 p-2.5 rounded-xl border border-emerald-500/35 space-y-0.5">
                   <div class="font-bold text-emerald-300">🌋 필드 스킬 (등장 시 1회): ${def.fieldSkill.name || '필드 개시'}</div>
@@ -1676,14 +1756,14 @@
     // ==================== 14. BOSS RAID TAB ====================
     function renderBossTab(main) {
       const player = getPlayer();
-      const bosses = [...SERVER.bosses].sort((a, b) => a.stage - b.stage);
+      const bosses = [...SERVER.bosses].map(normalizeBoss).sort((a, b) => a.stage - b.stage);
 
       main.innerHTML = `
         <div class="space-y-5">
           <div class="rounded-2xl bg-gradient-to-r from-[#240b2c] via-[#151229] to-[#260c1f] border border-fuchsia-500/40 p-5">
             <h2 class="text-xl font-black text-fuchsia-300">☠️ 단계별 보스 레이드</h2>
             <p class="text-xs text-slate-300 mt-1">
-              관리자룸에서 능력치·스킬·보상·단계를 자유롭게 커스터마이징할 수 있는 보스전입니다. 보스 처치 시 뽑기에서는 나오지 않는 <b class="text-fuchsia-300">☠️ 전용 카드</b>와 대량의 코인을 획득합니다!
+              보스 처치 시 코인을 획득하며, <b class="text-fuchsia-300">☠️ 보스 전용 카드</b>는 각 보스를 <b>최초 1회 처치했을 때 단 한 번</b>만 특별 지급됩니다!
             </p>
           </div>
 
@@ -1697,20 +1777,23 @@
                   <div class="sm:w-44 relative bg-black shrink-0">
                     <img src="${b.img || ART.dark}" alt="${b.name}" class="w-full h-44 sm:h-full object-cover" />
                     <div class="absolute top-2 left-2 px-2 py-0.5 rounded bg-fuchsia-600 text-white text-[11px] font-black">STAGE ${b.stage}</div>
-                    ${cleared ? `<div class="absolute bottom-2 left-2 px-2 py-0.5 rounded bg-emerald-500 text-slate-950 text-[10px] font-black">클리어 완료</div>` : ''}
+                    ${cleared ? `<div class="absolute bottom-2 left-2 px-2 py-0.5 rounded bg-emerald-500 text-slate-950 text-[10px] font-black">최초 토벌 완료</div>` : ''}
                   </div>
-                  <div class="p-4 flex-1 flex flex-col justify-between gap-3">
-                    <div>
-                      <div class="flex items-center gap-2 mb-1">
+                  <div class="p-4 flex-1 flex flex-col justify-between gap-2.5">
+                    <div class="space-y-1">
+                      <div class="flex items-center gap-2 flex-wrap">
                         <span class="text-xs px-2 py-0.5 rounded border ${am.bg} ${am.color} font-bold">${am.icon} ${b.attr}</span>
                         <span class="text-xs text-rose-300 font-bold">⚔️ ${b.atk}</span>
                         <span class="text-xs text-emerald-300 font-bold">❤️ ${b.hp}</span>
+                        ${b.lifestealAmount > 0 ? `<span class="text-[11px] text-rose-400 font-bold">🩸${b.lifestealAmount}</span>` : ''}
                       </div>
                       <h3 class="text-base font-black text-white">${b.name}</h3>
-                      <p class="text-xs text-slate-400 mt-1">⚡ 스킬: <b class="text-fuchsia-300">${b.skillName}</b> (위력 ${b.skillPower} / ${b.statusEffect})</p>
+                      <p class="text-[11px] text-slate-300 leading-relaxed">${b.description || ''}</p>
+                      <p class="text-xs text-slate-400">⚡ 스킬: <b class="text-fuchsia-300">${b.skillName}</b> (위력 ${b.skillPower} / ${b.statusEffect}${b.skillCooldown>0?` / 쿨${b.skillCooldown}턴`:''})</p>
+                      ${b.fieldSkill?.enabled ? `<p class="text-[11px] text-emerald-300">🌋 필드 스킬: <b>${b.fieldSkill.name||'보스 강림'}</b> (${b.fieldSkill.status!=='없음'?b.fieldSkill.status+' ':''}${b.fieldSkill.damage>0?'💥'+b.fieldSkill.damage:''})</p>` : ''}
                       <div class="mt-2 p-2 rounded-lg bg-slate-900/90 border border-slate-800 text-[11px]">
                         <div class="text-amber-300 font-bold">🏆 승리 보상: 🪙 ${b.rewardCoins} 코인</div>
-                        ${rewardCard ? `<div class="text-fuchsia-300 font-bold mt-0.5">전용 카드: ${rewardCard.name}</div>` : ''}
+                        ${rewardCard ? `<div class="mt-0.5 font-bold ${cleared ? 'text-slate-500 line-through' : 'text-fuchsia-300'}">전용 카드: ${rewardCard.name} ${cleared ? '(최초 1회 획득 완료)' : '(최초 처치 1회 한정)'}</div>` : ''}
                       </div>
                     </div>
                     <button onclick="window.__startBossBattle('${b.id}')"
@@ -1791,8 +1874,7 @@
     // ==================== 16. YU-GI-OH! BATTLE ENGINE (AI / PVP / BOSS) ====================
     function buildCombatUnit(cardId, level, synergyAtk = 0, synergyHp = 0) {
       const st = getCardEffectiveStats(cardId, level);
-      const uSk = st.uniqueSkill || { name: '', damage: 0, heal: 0, healScope: 'self', healCount: 1, cooldown: 3, maxUses: 2 };
-      const fSk = st.fieldSkill || { enabled: false, name: '', status: '없음', damage: 0, heal: 0, healScope: 'self', healCount: 1 };
+      const fSk = normalizeFieldSkill(st.fieldSkill);
       return {
         uid: uidGen(),
         cardId: st.id,
@@ -1806,25 +1888,27 @@
         skillName: st.skillName,
         skillMana: st.skillMana,
         skillPower: st.skillPower,
+        skillCooldown: Math.max(0, Number(st.skillCooldown || 0)),
+        skillCd: 0,
+        skillMaxUses: Math.max(0, Number(st.skillMaxUses || 0)),
+        skillUsesLeft: Number(st.skillMaxUses || 0) === 0 ? 999 : Number(st.skillMaxUses),
         skillHeal: Number(st.skillHeal || 0),
         skillHealScope: st.skillHealScope || 'self',
         skillHealCount: Math.max(1, Number(st.skillHealCount || 1)),
         statusEffect: st.statusEffect,
         lifestealAmount: Number(st.lifestealAmount || 0),
         lifestealOnBasic: !!st.lifestealOnBasic,
-        uniqueSkill: { ...uSk },
-        uniqueSkillCd: 0,
-        uniqueSkillUsesLeft: uSk.maxUses === 0 ? 999 : Number(uSk.maxUses || 1),
-        fieldSkill: { ...fSk },
+        fieldSkill: fSk,
         fieldSkillUsed: false,
-        cardOptions: { ...(st.cardOptions || {}) },
+        cardOptions: normalizeOptions(st.cardOptions, {}),
+        description: st.description || '',
         uniqueEffect: st.uniqueEffect,
         img: st.img,
         level,
         rarity: st.rarity,
         isBossExclusive: st.isBossExclusive,
         shield: 0,
-        statuses: {} // numeric stacks: { 독: 2, 화상: 1, 빙결: 1, 마비: 2, 기절: 1 }
+        statuses: {}
       };
     }
 
@@ -1845,7 +1929,8 @@
         skillHealCount: Math.max(1, Number(st.skillHealCount || 1)),
         statusEffect: st.statusEffect,
         lifestealAmount: Number(st.lifestealAmount || 0),
-        cardOptions: { ...(st.cardOptions || {}) },
+        cardOptions: normalizeOptions(st.cardOptions, {}),
+        description: st.description || '',
         uniqueEffect: st.uniqueEffect,
         img: st.img,
         level,
@@ -1887,21 +1972,35 @@
       };
     }
 
-    function makeAISide() {
+    function makeAISide(diffId) {
+      ensureServerStructures();
+      const diff = SERVER.aiDifficulties.find(d => d.id === diffId) || SERVER.aiDifficulties[0];
+      const enhLv = Math.max(0, Number(diff.enhanceLevel || 0));
       const unitPool = SERVER.cards.filter(c => c.type === '유닛' && !c.isBossExclusive);
       const spellPool = SERVER.cards.filter(c => c.type !== '유닛' && !c.isBossExclusive);
-      const units = [];
-      for (let i = 0; i < 4; i++) {
+
+      let units = (diff.unitCardIds || [])
+        .map(cid => getCardDef(cid))
+        .filter(Boolean)
+        .map(c => buildCombatUnit(c.id, enhLv, 0, 0));
+      while (units.length < 4 && unitPool.length > 0) {
         const pick = unitPool[Math.floor(Math.random() * unitPool.length)];
-        units.push(buildCombatUnit(pick.id, 0, 0, 0));
+        units.push(buildCombatUnit(pick.id, enhLv, 0, 0));
       }
-      const specials = [];
-      for (let i = 0; i < 2; i++) {
-        const pick = spellPool[Math.floor(Math.random() * spellPool.length)];
-        if (pick) specials.push(buildCombatSpell(pick.id, 0));
+
+      let specials = (diff.specialCardIds || [])
+        .map(cid => getCardDef(cid))
+        .filter(Boolean)
+        .map(c => buildCombatSpell(c.id, enhLv));
+      if (specials.length === 0 && spellPool.length > 0) {
+        specials.push(buildCombatSpell(spellPool[0].id, enhLv));
       }
+
       return {
-        id: 'AI 듀얼 마스터',
+        id: `🤖 ${diff.name}`,
+        aiDiffId: diff.id,
+        aiRewardCoins: Number(diff.rewardCoins || SERVER.settings.aiWinCoins || 30),
+        smartSkillChance: Number(diff.smartSkillChance || 0.55),
         mana: 10,
         handUnits: units,
         handSpecials: specials,
@@ -1928,10 +2027,11 @@
 
       let enemySide;
       if (mode === 'AI') {
-        enemySide = makeAISide();
+        enemySide = makeAISide(extra.diffId);
       } else if (mode === 'BOSS') {
-        const boss = SERVER.bosses.find(b => b.id === extra.bossId);
-        if (!boss) return;
+        const rawBoss = SERVER.bosses.find(b => b.id === extra.bossId);
+        if (!rawBoss) return;
+        const boss = normalizeBoss(rawBoss);
         const bossUnit = {
           uid: 'boss_unit_' + boss.id,
           cardId: boss.rewardCardId || 'boss',
@@ -1945,15 +2045,21 @@
           skillName: boss.skillName,
           skillMana: 3,
           skillPower: boss.skillPower,
-          skillHeal: 0, skillHealScope: 'self', skillHealCount: 1,
+          skillCooldown: boss.skillCooldown,
+          skillCd: 0,
+          skillMaxUses: boss.skillMaxUses,
+          skillUsesLeft: boss.skillMaxUses === 0 ? 999 : boss.skillMaxUses,
+          skillHeal: boss.skillHeal,
+          skillHealScope: 'self',
+          skillHealCount: 1,
           statusEffect: boss.statusEffect,
-          lifestealAmount: 15, lifestealOnBasic: false,
-          uniqueSkill: { name: '', damage: 0, heal: 0, healScope: 'self', healCount: 1, cooldown: 3, maxUses: 1 },
-          uniqueSkillCd: 0, uniqueSkillUsesLeft: 0,
-          fieldSkill: { enabled: false, name: '', status: '없음', damage: 0, heal: 0, healScope: 'self', healCount: 1 },
-          fieldSkillUsed: true,
-          cardOptions: { shieldAmount: 0, cleanseStatus: false, manaGain: 0, reflectDamage: 0, damageReduction: 0, turnRegen: 0, buffAtk: 0, debuffEnemyAtk: 0, nullifyAttack: false },
-          uniqueEffect: '보스 몬스터',
+          lifestealAmount: boss.lifestealAmount,
+          lifestealOnBasic: boss.lifestealOnBasic,
+          fieldSkill: boss.fieldSkill,
+          fieldSkillUsed: false,
+          cardOptions: boss.cardOptions,
+          description: boss.description,
+          uniqueEffect: boss.description,
           img: boss.img || ART.dark,
           level: boss.stage,
           rarity: 'UR',
@@ -2000,6 +2106,7 @@
       battleState = {
         mode,
         bossId: extra.bossId || null,
+        aiDiffId: extra.diffId || null,
         roomId: null,
         turn: 1,
         activeTurn: 'p1',
@@ -2012,12 +2119,16 @@
           mySide.synergyNames.length ? `🌟 아군 시너지 발동: ${mySide.synergyNames.join(', ')}` : '💡 패에서 유닛 카드를 소환하여 필드에 배치하세요!'
         ]
       };
+
+      if (enemySide.activeUnit) {
+        triggerUnitEntryEffects(enemySide, mySide, enemySide.activeUnit, null);
+      }
+
       currentTab = 'battle';
       playSFX('gacha');
       renderApp();
     }
 
-    // ---- LIVE CROSS-TAB / ONLINE PVP ROOMS ----
     function createLivePvPRoom() {
       const player = getPlayer();
       const mySide = makeSideFromPlayer(player);
@@ -2091,7 +2202,6 @@
       return 'p1';
     }
 
-    // ---- ROULETTE MODAL (EFFECT CLASH & 1/3 PARALYSIS) ----
     function showRouletteModal(title, subtitle, segments, winIndex, onComplete) {
       const sliceDeg = 360 / segments.length;
       const gradParts = segments.map((s, i) => `${s.color} ${i*sliceDeg}deg ${(i+1)*sliceDeg}deg`).join(', ');
@@ -2131,13 +2241,12 @@
       }, 2250);
     }
 
-    // ---- HEALING TARGET SELECTION SYSTEM ----
     let pendingHealCtx = null;
 
     function getAllAllyUnits(side) {
       const list = [];
-      if (side.activeUnit) list.push({ unit: side.activeUnit, loc: '필드 (본인)' });
-      side.handUnits.forEach((u, idx) => list.push({ unit: u, loc: `대기 패 ${idx+1}` }));
+      if (side.activeUnit && side.activeUnit.hp > 0) list.push({ unit: side.activeUnit, loc: '필드 (본인)' });
+      side.handUnits.forEach((u, idx) => { if (u.hp > 0) list.push({ unit: u, loc: `대기 패 ${idx+1}` }); });
       return list;
     }
 
@@ -2165,13 +2274,11 @@
         return;
       }
 
-      // scope === 'select'
       const myKey = getMyRoleKey();
       const isPlayerSide = battleState[myKey] === side;
       const pickCount = Math.min(Math.max(1, Number(count || 1)), allies.length);
 
       if (!isPlayerSide) {
-        // AI picks lowest HP ratio allies
         const sorted = [...allies].sort((a, b) => (a.unit.hp / a.unit.maxHp) - (b.unit.hp / b.unit.maxHp));
         const chosen = sorted.slice(0, pickCount);
         chosen.forEach(entry => {
@@ -2182,7 +2289,6 @@
         return;
       }
 
-      // Interactive Player Heal Target Modal
       pendingHealCtx = { side, allies, amount, pickCount, sourceLabel, selected: new Set([allies[0].unit.uid]), onDone };
       renderHealTargetModal();
     }
@@ -2193,7 +2299,7 @@
       openModal(`
         <div class="p-5 space-y-4">
           <div>
-            <h3 class="text-base font-black text-emerald-300">💚 치료 대상 선택 (${selected.size} / ${pickCount}장)</h3>
+            <h3 class="text-base font-black text-emerald-300">💚 치료 대상 선택 (최대 ${pickCount}장 · 현재 ${selected.size}장)</h3>
             <p class="text-xs text-slate-300 mt-0.5">${sourceLabel} — 선택한 아군 카드의 체력을 <b class="text-emerald-300">+${amount}</b> 회복합니다.</p>
           </div>
           <div class="grid sm:grid-cols-2 gap-2.5 max-h-72 overflow-y-auto">
@@ -2225,7 +2331,63 @@
       `);
     }
 
-    // ---- STATUS STACKING & DAMAGE CALCULATION ----
+    // ---- BULLETPROOF DEFEAT CHECK (FIRST TO LOSE ALL UNITS LOSES IMMEDIATELY) ----
+    function pruneDeadUnits(side) {
+      if (!side) return false;
+      let died = false;
+      if (side.activeUnit && side.activeUnit.hp <= 0) {
+        battleState.log.unshift(`💀 [${side.activeUnit.name}] 파괴됨!`);
+        side.activeUnit = null;
+        side.destroyedUnits += 1;
+        died = true;
+      }
+      if (side.handUnits && side.handUnits.length > 0) {
+        const before = side.handUnits.length;
+        side.handUnits = side.handUnits.filter(u => u && u.hp > 0);
+        if (side.handUnits.length < before) died = true;
+      }
+      return died;
+    }
+
+    function hasLivingUnits(side) {
+      if (!side) return false;
+      const activeAlive = side.activeUnit && side.activeUnit.hp > 0;
+      const handAlive = (side.handUnits || []).some(u => u && u.hp > 0);
+      return activeAlive || handAlive;
+    }
+
+    function enforceDefeatCheck(preferLoserKey = null) {
+      if (!battleState || battleState.winner || (battleState.mode === 'LIVE_PVP' && battleState.status === 'WAITING')) return false;
+      pruneDeadUnits(battleState.p1);
+      pruneDeadUnits(battleState.p2);
+
+      const p1Dead = !hasLivingUnits(battleState.p1);
+      const p2Dead = !hasLivingUnits(battleState.p2);
+
+      if (!p1Dead && !p2Dead) return false;
+
+      if (p1Dead && p2Dead) {
+        const winnerKey = preferLoserKey === 'p1' ? 'p2' : (preferLoserKey === 'p2' ? 'p1' : 'p2');
+        battleState.winner = winnerKey;
+        battleState.log.unshift(`💥 양측 유닛 동시 소진! 먼저 소진된 측이 패배합니다.`);
+        finishBattleRewards(winnerKey);
+        return true;
+      }
+      if (p1Dead) {
+        battleState.winner = 'p2';
+        battleState.log.unshift(`💀 [${battleState.p1.id}]의 모든 유닛 카드가 소진되어 즉시 패배했습니다!`);
+        finishBattleRewards('p2');
+        return true;
+      }
+      if (p2Dead) {
+        battleState.winner = 'p1';
+        battleState.log.unshift(`🏆 [${battleState.p2.id}]의 모든 유닛 카드를 파괴했습니다!`);
+        finishBattleRewards('p1');
+        return true;
+      }
+      return false;
+    }
+
     function applyStatusStack(targetUnit, defenderSide, statusName, allowStack = false) {
       if (!targetUnit || !statusName || statusName === '없음') return;
       if (!targetUnit.statuses) targetUnit.statuses = {};
@@ -2259,22 +2421,9 @@
       return { dmg, adv };
     }
 
-    function destroyUnitIfDead(side, unit) {
-      if (unit && unit.hp <= 0) {
-        battleState.log.unshift(`💀 [${unit.name}] 파괴됨!`);
-        if (side.activeUnit === unit) {
-          side.activeUnit = null;
-          side.destroyedUnits += 1;
-        }
-        checkBattleVictory();
-        return true;
-      }
-      return false;
-    }
-
     function applyDamageToUnit(attackerSide, defenderSide, dmg, adv, sourceLabel, statusToApply = '없음', opts = {}) {
       const target = defenderSide.activeUnit;
-      if (!target) return;
+      if (!target || battleState.winner) return;
 
       let actualDmg = dmg;
       if (target.shield > 0) {
@@ -2288,49 +2437,40 @@
         `💥 ${sourceLabel} → [${target.name}]에게 ${actualDmg} 데미지!${adv ? ' (🔥 속성 유리 추가피해!)' : ''}`
       );
 
-      // Lifesteal (admin-configured fixed heal amount)
       const lsAmt = Number(opts.lifestealAmount || 0);
       if (lsAmt > 0 && attackerSide.activeUnit && attackerSide.activeUnit.hp > 0) {
         attackerSide.activeUnit.hp = Math.min(attackerSide.activeUnit.maxHp, attackerSide.activeUnit.hp + lsAmt);
         battleState.log.unshift(`🩸 [${attackerSide.activeUnit.name}] 흡혈 발동! 체력 +${lsAmt} 회복!`);
       }
 
-      // Enemy ATK debuff option
       const debuffAtk = Number(opts.debuffEnemyAtk || 0);
       if (debuffAtk > 0 && target.hp > 0) {
         target.atk = Math.max(5, target.atk - debuffAtk);
         battleState.log.unshift(`🔻 [${target.name}] 공격력 -${debuffAtk} 감소!`);
       }
 
-      // Reflect damage option (with bug fix: check attacker death too!)
+      const defKey = defenderSide === battleState.p1 ? 'p1' : 'p2';
+      if (target.hp <= 0) {
+        enforceDefeatCheck(defKey);
+        if (battleState.winner) return;
+      }
+
       const refDmg = Number((target.cardOptions && target.cardOptions.reflectDamage) || 0);
       if (target.hp > 0 && refDmg > 0 && attackerSide.activeUnit && !opts.noReflect) {
         attackerSide.activeUnit.hp = Math.max(0, attackerSide.activeUnit.hp - refDmg);
         battleState.log.unshift(`🌿 [${target.name}] 반사 효과! [${attackerSide.activeUnit.name}]에게 반사 데미지 ${refDmg}!`);
-        destroyUnitIfDead(attackerSide, attackerSide.activeUnit);
+        const atkKey = attackerSide === battleState.p1 ? 'p1' : 'p2';
+        if (attackerSide.activeUnit.hp <= 0) {
+          enforceDefeatCheck(atkKey);
+          if (battleState.winner) return;
+        }
       }
 
-      // Status effect
       if (target.hp > 0 && statusToApply && statusToApply !== '없음') {
         applyStatusStack(target, defenderSide, statusToApply, !!opts.allowStack);
       }
 
-      // Check target destruction
-      destroyUnitIfDead(defenderSide, target);
-    }
-
-    function checkBattleVictory() {
-      if (!battleState || battleState.winner) return;
-      const p1Dead = !battleState.p1.activeUnit && battleState.p1.handUnits.length === 0;
-      const p2Dead = battleState.p2 && !battleState.p2.activeUnit && battleState.p2.handUnits.length === 0;
-
-      if (p2Dead) {
-        battleState.winner = 'p1';
-        finishBattleRewards('p1');
-      } else if (p1Dead) {
-        battleState.winner = 'p2';
-        finishBattleRewards('p2');
-      }
+      enforceDefeatCheck(defKey);
     }
 
     function finishBattleRewards(winnerKey) {
@@ -2343,10 +2483,10 @@
         player.stats.battle_win = (player.stats.battle_win || 0) + 1;
 
         if (battleState.mode === 'AI') {
-          const reward = SERVER.settings.aiWinCoins || 30;
+          const reward = Number(battleState.p2.aiRewardCoins || SERVER.settings.aiWinCoins || 30);
           player.coins += reward;
           player.stats.ai_win = (player.stats.ai_win || 0) + 1;
-          battleState.log.unshift(`🏆 AI 연습 배틀 승리! 보상 +${reward} 코인 획득!`);
+          battleState.log.unshift(`🏆 AI 대전(${battleState.p2.id}) 승리! 보상 +${reward} 코인 획득!`);
         } else if (battleState.mode === 'PVP_PLAYER' || battleState.mode === 'LIVE_PVP') {
           const reward = SERVER.settings.pvpWinCoins || 60;
           player.coins += reward;
@@ -2357,11 +2497,16 @@
           if (boss) {
             player.coins += Number(boss.rewardCoins || 0);
             player.stats.boss_clear = (player.stats.boss_clear || 0) + 1;
-            if (!player.clearedBosses.includes(boss.id)) player.clearedBosses.push(boss.id);
+            const isFirstClear = !player.clearedBosses.includes(boss.id);
             let cardMsg = '';
-            if (boss.rewardCardId && getCardDef(boss.rewardCardId)) {
-              addCardToPlayer(player, boss.rewardCardId, 0);
-              cardMsg = ` & 전용 카드 [${getCardDef(boss.rewardCardId).name}] 획득!`;
+            if (isFirstClear) {
+              player.clearedBosses.push(boss.id);
+              if (boss.rewardCardId && getCardDef(boss.rewardCardId)) {
+                addCardToPlayer(player, boss.rewardCardId, 0);
+                cardMsg = ` & 최초 처치 한정 전용 카드 [${getCardDef(boss.rewardCardId).name}] 획득!`;
+              }
+            } else {
+              cardMsg = ' (보스 전용 카드는 최초 1회 처치 시에만 지급됩니다)';
             }
             battleState.log.unshift(`🏆 보스 [${boss.name}] 토벌 성공! +${boss.rewardCoins} 코인${cardMsg}`);
           }
@@ -2374,28 +2519,26 @@
       persistIfLivePvP();
     }
 
-    // ---- TRIGGER ON-SUMMON OPTIONS & FIELD SKILL (1x PER CARD) ----
     function triggerUnitEntryEffects(side, opp, unit, onComplete) {
       const opt = unit.cardOptions || {};
       if (opt.manaGain > 0) {
         side.mana += opt.manaGain;
-        battleState.log.unshift(`💧 [${unit.name}] 소환 효과! 마나 +${opt.manaGain} 회복!`);
+        battleState.log.unshift(`💧 [${unit.name}] 등장 효과! 마나 +${opt.manaGain} 회복!`);
       }
       if (opt.shieldAmount > 0) {
         unit.shield += opt.shieldAmount;
-        battleState.log.unshift(`🛡️ [${unit.name}] 소환 효과! 보호막 +${opt.shieldAmount} 획득!`);
+        battleState.log.unshift(`🛡️ [${unit.name}] 등장 효과! 보호막 +${opt.shieldAmount} 획득!`);
       }
       if (opt.buffAtk > 0) {
         unit.atk += opt.buffAtk;
-        battleState.log.unshift(`⚔️ [${unit.name}] 소환 효과! 공격력 +${opt.buffAtk} 증가!`);
+        battleState.log.unshift(`⚔️ [${unit.name}] 등장 효과! 공격력 +${opt.buffAtk} 증가!`);
       }
       if (opt.cleanseStatus) {
         unit.statuses = {};
         side.playerStunned = 0;
-        battleState.log.unshift(`✨ [${unit.name}] 소환 효과! 아군 상태이상 해제!`);
+        battleState.log.unshift(`✨ [${unit.name}] 등장 효과! 상태이상 해제!`);
       }
 
-      // Field Skill (once per battle per card!)
       const fs = unit.fieldSkill;
       if (fs && fs.enabled && !unit.fieldSkillUsed) {
         unit.fieldSkillUsed = true;
@@ -2412,7 +2555,7 @@
           }
         }
 
-        if (fs.heal > 0) {
+        if (!battleState.winner && fs.heal > 0) {
           applyHealingEffect(side, fs.heal, fs.healScope, fs.healCount, fsLabel, onComplete);
           return;
         }
@@ -2420,7 +2563,6 @@
       if (onComplete) onComplete();
     }
 
-    // ---- PLAYER BATTLE ACTIONS ----
     function summonUnitFromHand(index) {
       const myKey = getMyRoleKey();
       if (!battleState || battleState.winner || battleState.activeTurn !== myKey) return;
@@ -2447,6 +2589,7 @@
       battleState.log.unshift(`🃏 [${side.id}] 유닛 [${unit.name}] 소환! (마나 -${unit.mana})`);
 
       triggerUnitEntryEffects(side, opp, unit, () => {
+        enforceDefeatCheck();
         persistIfLivePvP();
         renderApp();
       });
@@ -2483,6 +2626,7 @@
       }
 
       const finalize = () => {
+        enforceDefeatCheck();
         persistIfLivePvP();
         renderApp();
       };
@@ -2494,7 +2638,6 @@
         return;
       }
 
-      // Immediate spell options (Protection / Attack / Hybrid)
       if (opt.shieldAmount > 0 && side.activeUnit) {
         side.activeUnit.shield += opt.shieldAmount;
         battleState.log.unshift(`🛡️ [${sp.name}] 아군 [${side.activeUnit.name}]에게 보호막 +${opt.shieldAmount} 부여!`);
@@ -2522,7 +2665,7 @@
         }
       }
 
-      if (sp.skillHeal > 0) {
+      if (!battleState.winner && sp.skillHeal > 0) {
         applyHealingEffect(side, sp.skillHeal, sp.skillHealScope, sp.skillHealCount, `✨ 마법 [${sp.name}]`, finalize);
       } else {
         finalize();
@@ -2563,31 +2706,18 @@
       let lsAmt = unit.lifestealOnBasic ? unit.lifestealAmount : 0;
       let healAmt = 0, healScope = 'self', healCount = 1;
 
-      if (actionType === 'unique') {
-        const uSk = unit.uniqueSkill;
-        if (!uSk || !uSk.name) { showToast('이 카드에는 고유 스킬이 없습니다.', 'error'); return; }
-        if (unit.uniqueSkillCd > 0) { showToast(`고유 스킬 쿨타임 중입니다! (${unit.uniqueSkillCd}턴 남음)`, 'error'); return; }
-        if (unit.uniqueSkillUsesLeft <= 0) { showToast('이 카드의 고유 스킬 사용 횟수를 모두 소진했습니다.', 'error'); return; }
-        power = Number(uSk.damage || 0);
-        healAmt = Number(uSk.heal || 0);
-        healScope = uSk.healScope || 'self';
-        healCount = uSk.healCount || 1;
-        label = `🌟 [${unit.name}] 고유 스킬 [${uSk.name}]`;
-        lsAmt = power > 0 ? unit.lifestealAmount : 0;
-        if (power > 0 && !opp.activeUnit) {
-          showToast('상대 필드에 공격할 유닛이 없습니다.', 'error');
-          return;
-        }
-        unit.uniqueSkillCd = Number(uSk.cooldown || 0);
-        if (uSk.maxUses > 0) unit.uniqueSkillUsesLeft -= 1;
-      } else if (actionType === 'skill') {
-        if (!opp.activeUnit && unit.skillPower > 0) { showToast('상대 필드에 공격할 유닛이 없습니다.', 'error'); return; }
+      if (actionType === 'skill') {
+        if (unit.skillCd > 0) { showToast(`스킬 쿨타임 중입니다! (${unit.skillCd}턴 남음)`, 'error'); return; }
+        if (unit.skillUsesLeft <= 0) { showToast('스킬 최대 발동 횟수를 모두 사용했습니다.', 'error'); return; }
+        if (unit.skillPower > 0 && !opp.activeUnit) { showToast('상대 필드에 공격할 유닛이 없습니다.', 'error'); return; }
         if (side.mana < unit.skillMana) { showToast(`스킬 마나가 부족합니다! (필요: ${unit.skillMana})`, 'error'); return; }
         side.mana -= unit.skillMana;
+        unit.skillCd = Number(unit.skillCooldown || 0);
+        if (unit.skillMaxUses > 0) unit.skillUsesLeft -= 1;
         power = unit.skillPower;
         label = `⚡ [${unit.name}] 스킬 [${unit.skillName}]`;
         statusEff = unit.statusEffect;
-        lsAmt = unit.lifestealAmount;
+        lsAmt = power > 0 ? unit.lifestealAmount : 0;
         healAmt = unit.skillHeal || 0;
         healScope = unit.skillHealScope || 'self';
         healCount = unit.skillHealCount || 1;
@@ -2615,18 +2745,19 @@
             debuffEnemyAtk: (unit.cardOptions && unit.cardOptions.debuffEnemyAtk) || 0
           });
         }
-        if (healAmt > 0) {
+        if (!battleState.winner && healAmt > 0) {
           applyHealingEffect(side, healAmt, healScope, healCount, label, () => {
+            enforceDefeatCheck();
             persistIfLivePvP();
             renderApp();
           });
         } else {
+          enforceDefeatCheck();
           persistIfLivePvP();
           renderApp();
         }
       };
 
-      // Check Opponent Trap Counter -> Trigger Clash Roulette!
       if (power > 0 && opp.activeSpell && opp.activeSpell.spellType === '함정-반격') {
         const trap = opp.activeSpell;
         const winIdx = Math.random() < 0.5 ? 0 : 1;
@@ -2645,10 +2776,11 @@
               battleState.log.unshift(`🎡 룰렛 결과: [${trap.name}] 반격 성공!${trap.cardOptions?.nullifyAttack ? ' 상대 공격을 무효화하고 역습합니다!' : ''}`);
               const { dmg, adv } = calcDamage(trap.skillPower, trap.attr, side.activeUnit, 0);
               applyDamageToUnit(opp, side, dmg, adv, `🔮 함정 [${trap.name}]`, trap.statusEffect, { noReflect: true });
-              if (!trap.cardOptions?.nullifyAttack && side.activeUnit && side.activeUnit.hp > 0) {
+              if (!battleState.winner && !trap.cardOptions?.nullifyAttack && side.activeUnit && side.activeUnit.hp > 0) {
                 resolveAction();
                 return;
               }
+              enforceDefeatCheck();
               persistIfLivePvP();
               renderApp();
             } else {
@@ -2663,10 +2795,8 @@
       resolveAction();
     }
 
-    // ---- TURN LIFECYCLE (FIXED STATUS & COOLDOWN TIMING) ----
     function processEndOfTurn(side) {
-      if (!side) return;
-      // Decrement stun AFTER the stunned player's turn ends!
+      if (!side || battleState.winner) return;
       if (side.playerStunned > 0) {
         side.playerStunned -= 1;
         if (side.activeUnit && side.activeUnit.statuses) {
@@ -2676,13 +2806,11 @@
       }
       const u = side.activeUnit;
       if (u) {
-        // Turn-end regeneration option
         const regen = Number((u.cardOptions && u.cardOptions.turnRegen) || 0);
         if (regen > 0 && u.hp > 0) {
           u.hp = Math.min(u.maxHp, u.hp + regen);
           battleState.log.unshift(`💚 [${u.name}] 턴 종료 재생: 체력 +${regen} 회복!`);
         }
-        // Decrement Freeze & Paralysis AFTER the turn ends!
         if ((u.statuses['빙결'] || 0) > 0) {
           u.statuses['빙결'] -= 1;
           if (u.statuses['빙결'] <= 0) delete u.statuses['빙결'];
@@ -2691,12 +2819,13 @@
           u.statuses['마비'] -= 1;
           if (u.statuses['마비'] <= 0) delete u.statuses['마비'];
         }
-        // Decrement Unique Skill Cooldown!
-        if (u.uniqueSkillCd > 0) u.uniqueSkillCd -= 1;
+        if (u.skillCd > 0) u.skillCd -= 1;
       }
     }
 
     function processStartOfTurn(side, opp, afterCallback) {
+      if (enforceDefeatCheck()) { afterCallback(); return; }
+      const sideKey = side === battleState.p1 ? 'p1' : 'p2';
       side.mana += 1;
       side.actedThisTurn = false;
       battleState.log.unshift(`🔄 턴 ${battleState.turn} — [${side.id}]의 턴! (마나 +1 → 현재 ${side.mana})`);
@@ -2705,7 +2834,6 @@
         battleState.log.unshift(`💫 [${side.id}] 기절 상태! 이번 턴에는 유닛과 마법/함정을 사용할 수 없습니다.`);
       }
 
-      // Continuous Spell Field Effect
       if (side.activeSpell && side.activeSpell.spellType === '지속' && side.activeUnit) {
         const opt = side.activeSpell.cardOptions || {};
         const boost = Number(opt.buffAtk || side.activeSpell.skillPower || 25);
@@ -2729,11 +2857,11 @@
           u.hp = Math.max(0, u.hp - bdmg);
           battleState.log.unshift(`🔥 [${u.name}] 화상(x${burnStacks}) 피해 -${bdmg} (공격력 -${15 * burnStacks} 유지)`);
         }
-        if (destroyUnitIfDead(side, u)) {
+        if (u.hp <= 0) {
+          enforceDefeatCheck(sideKey);
           afterCallback();
           return;
         }
-        // 1/3 Paralysis Roulette check!
         if ((u.statuses['마비_대기'] || 0) > 0) {
           delete u.statuses['마비_대기'];
           const winIdx = Math.floor(Math.random() * 3);
@@ -2765,6 +2893,7 @@
     function endMyTurn() {
       const myKey = getMyRoleKey();
       if (!battleState || battleState.winner || battleState.activeTurn !== myKey) return;
+      if (enforceDefeatCheck()) { renderApp(); return; }
       processEndOfTurn(battleState[myKey]);
       const nextKey = myKey === 'p1' ? 'p2' : 'p1';
       battleState.activeTurn = nextKey;
@@ -2772,6 +2901,7 @@
       playSFX('click');
 
       processStartOfTurn(battleState[nextKey], battleState[myKey], () => {
+        enforceDefeatCheck();
         persistIfLivePvP();
         renderApp();
         if (battleState && !battleState.winner && battleState.mode !== 'LIVE_PVP' && battleState.activeTurn === 'p2') {
@@ -2782,6 +2912,7 @@
 
     function runEnemyAITurn() {
       if (!battleState || battleState.winner || battleState.activeTurn !== 'p2') return;
+      if (enforceDefeatCheck()) { renderApp(); return; }
       const ai = battleState.p2;
       const p1 = battleState.p1;
 
@@ -2824,29 +2955,25 @@
 
       if (!battleState.winner && ai.activeUnit && p1.activeUnit && !(ai.activeUnit.statuses['빙결'] > 0) && !(ai.activeUnit.statuses['마비'] > 0)) {
         const u = ai.activeUnit;
-        const canUnique = u.uniqueSkill && u.uniqueSkill.name && u.uniqueSkillCd === 0 && u.uniqueSkillUsesLeft > 0;
-        const useUnique = canUnique && Math.random() < 0.4;
-        const useSkill = !useUnique && ai.mana >= u.skillMana && Math.random() < 0.55;
+        const skillChance = Number(ai.smartSkillChance || 0.55);
+        const canSkill = ai.mana >= u.skillMana && u.skillCd === 0 && u.skillUsesLeft > 0;
+        const useSkill = canSkill && Math.random() < skillChance;
         let power = u.atk;
         let label = `⚔️ [${u.name}] 일반 공격`;
         let statusEff = '없음';
         let lsAmt = u.lifestealOnBasic ? u.lifestealAmount : 0;
 
-        if (useUnique) {
-          power = Number(u.uniqueSkill.damage || 0);
-          label = `🌟 [${u.name}] 고유 스킬 [${u.uniqueSkill.name}]`;
-          lsAmt = power > 0 ? u.lifestealAmount : 0;
-          u.uniqueSkillCd = Number(u.uniqueSkill.cooldown || 0);
-          if (u.uniqueSkill.maxUses > 0) u.uniqueSkillUsesLeft -= 1;
-          if (u.uniqueSkill.heal > 0) {
-            applyHealingEffect(ai, u.uniqueSkill.heal, u.uniqueSkill.healScope, u.uniqueSkill.healCount, label, null);
-          }
-        } else if (useSkill) {
+        if (useSkill) {
           ai.mana -= u.skillMana;
+          u.skillCd = Number(u.skillCooldown || 0);
+          if (u.skillMaxUses > 0) u.skillUsesLeft -= 1;
           power = u.skillPower;
           label = `⚡ [${u.name}] 스킬 [${u.skillName}]`;
           statusEff = u.statusEffect;
-          lsAmt = u.lifestealAmount;
+          lsAmt = power > 0 ? u.lifestealAmount : 0;
+          if (u.skillHeal > 0) {
+            applyHealingEffect(ai, u.skillHeal, u.skillHealScope, u.skillHealCount, label, null);
+          }
         }
 
         if (power > 0) {
@@ -2880,7 +3007,7 @@
             return;
           }
 
-          playSFX(useSkill || useUnique ? 'skill' : 'attack');
+          playSFX(useSkill ? 'skill' : 'attack');
           const burnStacks = Number(u.statuses['화상'] || 0);
           const { dmg, adv } = calcDamage(power, u.attr, p1.activeUnit, burnStacks);
           applyDamageToUnit(ai, p1, dmg, adv, label, statusEff, { lifestealAmount: lsAmt });
@@ -2890,19 +3017,26 @@
     }
 
     function finishEnemyTurnToP1() {
-      if (!battleState || battleState.winner) { renderApp(); return; }
+      if (!battleState) return;
+      if (enforceDefeatCheck() || battleState.winner) { renderApp(); return; }
       processEndOfTurn(battleState.p2);
       battleState.activeTurn = 'p1';
       battleState.turn += 1;
       processStartOfTurn(battleState.p1, battleState.p2, () => {
+        enforceDefeatCheck();
         renderApp();
       });
     }
 
-    // ---- RENDER BATTLE TAB ----
+    let selectedAIDiffId = '';
     function renderBattleTab(main) {
+      ensureServerStructures();
       const player = getPlayer();
       if (!battleState) {
+        if (!selectedAIDiffId || !SERVER.aiDifficulties.some(d => d.id === selectedAIDiffId)) {
+          selectedAIDiffId = SERVER.aiDifficulties[0].id;
+        }
+        const curDiff = SERVER.aiDifficulties.find(d => d.id === selectedAIDiffId) || SERVER.aiDifficulties[0];
         const otherPlayers = Object.keys(SERVER.players).filter(id => id !== player.id);
         const openRooms = Object.values(SERVER.pvpRooms || {}).filter(r => r.status === 'WAITING');
 
@@ -2950,17 +3084,29 @@
               </div>
 
               <div class="rounded-2xl bg-gradient-to-br from-[#102536] to-[#121629] border border-sky-400/35 p-6 flex flex-col justify-between gap-4">
-                <div>
-                  <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-400/15 text-sky-300 text-[11px] font-bold mb-2">
-                    🤖 AI 연습 배틀 · 승리 보상 +${SERVER.settings.aiWinCoins} 코인
+                <div class="space-y-3">
+                  <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-400/15 text-sky-300 text-[11px] font-bold">
+                    🤖 AI 연습 배틀 · 난이도별 맞춤 덱 &amp; 보상
                   </div>
-                  <h2 class="text-xl font-black text-white">AI 듀얼 마스터 연습전</h2>
-                  <p class="text-xs text-slate-400 mt-1">
-                    유희왕 스타일 듀얼 필드에서 필드스킬, 고유스킬 쿨타임, 흡혈, 치료 대상 선택, 중첩 상태이상 및 함정 룰렛을 연습하세요!
-                  </p>
+                  <h2 class="text-xl font-black text-white">AI 난이도 선택 대전</h2>
+                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    ${SERVER.aiDifficulties.map(d => `
+                      <button type="button" onclick="window.__selectAIDiff('${d.id}')"
+                        class="p-2.5 rounded-xl border text-left transition ${d.id===selectedAIDiffId ? 'bg-sky-500/25 border-sky-300 ring-1 ring-sky-300' : 'bg-slate-900/80 border-slate-700 hover:border-slate-500'}">
+                        <div class="text-xs font-black text-white truncate">${d.name}</div>
+                        <div class="text-[10px] text-amber-300 font-bold mt-0.5">🪙 +${d.rewardCoins} · +${d.enhanceLevel||0}강</div>
+                      </button>
+                    `).join('')}
+                  </div>
+                  <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800 text-[11px] text-slate-300 space-y-1">
+                    <div>${curDiff.desc || ''}</div>
+                    <div class="text-sky-300 truncate">
+                      AI 출격 카드: ${(curDiff.unitCardIds||[]).map(id => getCardDef(id)?.name || id).join(', ')}
+                    </div>
+                  </div>
                 </div>
-                <button onclick="window.__startAI()" class="w-full py-3 rounded-xl bg-gradient-to-r from-sky-500 to-cyan-400 hover:brightness-110 text-slate-950 font-black text-xs transition">
-                  🤖 AI 연습 배틀 시작 (+${SERVER.settings.aiWinCoins} 코인)
+                <button onclick="window.__startAI('${curDiff.id}')" class="w-full py-3 rounded-xl bg-gradient-to-r from-sky-500 to-cyan-400 hover:brightness-110 text-slate-950 font-black text-xs transition">
+                  🤖 [${curDiff.name}] 도전하기 (+${curDiff.rewardCoins} 코인)
                 </button>
               </div>
             </div>
@@ -2971,17 +3117,17 @@
                 <ul class="space-y-1 text-slate-300">
                   <li>• <b>🔥 불 &gt; 🌿 풀 &gt; 💧 물 &gt; 🔥 불</b> / <b>✨ 빛 &lt;&gt; 🌑 어둠</b> / <b>⚪ 노말</b></li>
                   <li>• 유리 속성 공격 시: <b>+${SERVER.settings.attrBonusPercent}%</b> 및 <b>+${SERVER.settings.attrBonusFlat}</b> 추가 데미지!</li>
-                  <li>• <b>🌋 필드 스킬</b>: 소환 등장 시 즉시 1회 발동 (상태이상 중첩 적용)</li>
-                  <li>• <b>🌟 고유 스킬</b>: 턴 쿨타임 &amp; 횟수 제한 / 회복 시 아군 대상 선택 가능</li>
+                  <li>• <b>🌋 필드 스킬</b>: 소환 등장 시 전투당 1회 자동 발동 (상태이상 중첩)</li>
+                  <li>• 보유 유닛 카드를 먼저 모두 소진한 쪽이 <b>즉시 패배</b>합니다!</li>
                 </ul>
               </div>
               <div>
-                <h3 class="font-black text-sky-300 mb-2">⚡ 5대 상태이상 &amp; 흡혈</h3>
+                <h3 class="font-black text-sky-300 mb-2">⚡ 5대 상태이상 &amp; 통합 스킬</h3>
                 <ul class="space-y-1 text-slate-300">
                   <li>• <b>☠️ 독</b>: 턴당 -20(중첩) / <b>🔥 화상</b>: 턴당 -10 &amp; ATK -15(중첩)</li>
                   <li>• <b>❄️ 빙결</b>: 1턴 행동 불가 / <b>⚡ 마비</b>: 1/3 룰렛 당첨 시 2턴 불가</li>
                   <li>• <b>💫 기절</b>: 1턴간 유닛+마법 완전 봉인 / <b>🩸 흡혈</b>: 공격 시 일정량 회복</li>
-                  <li>• <b>🎡 선후 룰렛</b>: 함정/반격 효과 충돌 시 룰렛으로 선후 결정!</li>
+                  <li>• <b>⚡ 스킬</b>: 쿨타임·최대 횟수·아군 선택/전체 회복 지원</li>
                 </ul>
               </div>
             </div>
@@ -3001,6 +3147,8 @@
         `;
         return;
       }
+
+      enforceDefeatCheck();
 
       const myKey = getMyRoleKey();
       const oppKey = myKey === 'p1' ? 'p2' : 'p1';
@@ -3039,7 +3187,7 @@
                   <div class="h-full transition-all duration-300 ${hpPct > 50 ? 'bg-emerald-500' : hpPct > 25 ? 'bg-amber-400' : 'bg-rose-500'}" style="width:${hpPct}%"></div>
                 </div>
               </div>
-              <div class="text-[10px] text-amber-200 truncate">⚡ ${u.skillName} (💧${u.skillMana} · 위력 ${u.skillPower})</div>
+              <div class="text-[10px] text-amber-200 truncate">⚡ ${u.skillName} (💧${u.skillMana} · 위력 ${u.skillPower}${u.skillHeal>0?` · 💚+${u.skillHeal}`:''})</div>
               <div class="flex flex-wrap gap-1">${statusBadges || '<span class="text-[10px] text-slate-500">상태 정상</span>'}</div>
             </div>
           </div>
@@ -3061,27 +3209,33 @@
             <img src="${sp.img || ART.magic}" alt="${sp.name}" class="w-full h-16 object-cover rounded border border-sky-400/30" />
             <div>
               <div class="text-xs font-black text-white truncate">${sp.name}</div>
-              <div class="text-[10px] text-sky-200 line-clamp-2">${sp.uniqueEffect}</div>
+              <div class="text-[10px] text-sky-200 line-clamp-2">${sp.description || sp.uniqueEffect}</div>
             </div>
           </div>
         `;
       }
 
       const myU = me.activeUnit;
-      const hasUnique = myU && myU.uniqueSkill && myU.uniqueSkill.name;
-      const canUseUnique = isMyTurn && hasUnique && !me.actedThisTurn && myU.uniqueSkillCd === 0 && myU.uniqueSkillUsesLeft > 0;
+      const canUseSkill = isMyTurn && myU && !me.actedThisTurn && myU.skillCd === 0 && myU.skillUsesLeft > 0;
 
       main.innerHTML = `
         <div class="space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2 bg-[#121629] border border-amber-400/30 rounded-xl px-4 py-2.5 text-xs">
             <div class="flex items-center gap-3">
               <span class="font-black text-amber-300">TURN ${battleState.turn}</span>
-              <span class="px-2.5 py-0.5 rounded-full font-bold ${isMyTurn ? 'bg-emerald-500 text-slate-950' : 'bg-rose-500/30 text-rose-200'}">
-                ${battleState.winner ? (battleState.winner === myKey ? '🏆 승리!' : '💔 패배') : (isMyTurn ? '▶ 나의 턴' : '⏳ 상대 턴 진행 중')}
+              <span class="px-2.5 py-0.5 rounded-full font-bold ${battleState.winner ? (battleState.winner === myKey ? 'bg-amber-400 text-slate-950' : 'bg-rose-600 text-white') : (isMyTurn ? 'bg-emerald-500 text-slate-950' : 'bg-rose-500/30 text-rose-200')}">
+                ${battleState.winner ? (battleState.winner === myKey ? '🏆 듀얼 승리!' : '💀 듀얼 패배 (유닛 모두 소진)') : (isMyTurn ? '▶ 나의 턴' : '⏳ 상대 턴 진행 중')}
               </span>
             </div>
             <button onclick="window.__exitBattle()" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold">배틀 종료</button>
           </div>
+
+          ${battleState.winner ? `
+            <div class="p-4 rounded-2xl border text-center ${battleState.winner===myKey ? 'bg-amber-500/15 border-amber-400 text-amber-100' : 'bg-rose-950/50 border-rose-500 text-rose-100'} flex flex-wrap items-center justify-between gap-3">
+              <div class="text-sm font-black">${battleState.winner===myKey ? '🏆 승리했습니다! 보상이 지급되었습니다.' : '💀 패배했습니다! 보유 유닛 카드를 모두 소진했습니다.'}</div>
+              <button onclick="window.__exitBattle()" class="px-5 py-2 rounded-xl bg-amber-400 text-slate-950 font-black text-xs">아레나로 돌아가기</button>
+            </div>
+          ` : ''}
 
           <div class="grid lg:grid-cols-3 gap-4">
             <div class="lg:col-span-2 duel-mat rounded-2xl p-4 space-y-4">
@@ -3099,24 +3253,17 @@
                 </div>
               </div>
 
-              <!-- Action Controls -->
               <div class="flex flex-wrap items-center justify-between gap-2 py-2 border-y border-amber-400/20">
                 <div class="flex flex-wrap gap-2">
                   <button onclick="window.__battleAction('attack')" ${isMyTurn && myU && !me.actedThisTurn ? '' : 'disabled'}
                     class="px-4 py-2 rounded-xl font-black text-xs transition ${isMyTurn && myU && !me.actedThisTurn ? 'bg-rose-500 hover:bg-rose-400 text-white shadow-lg shadow-rose-500/25' : 'bg-slate-800 text-slate-500 cursor-not-allowed'}">
                     ⚔️ 공격
                   </button>
-                  <button onclick="window.__battleAction('skill')" ${isMyTurn && myU && !me.actedThisTurn ? '' : 'disabled'}
-                    class="px-4 py-2 rounded-xl font-black text-xs transition ${isMyTurn && myU && !me.actedThisTurn ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-lg shadow-amber-400/25' : 'bg-slate-800 text-slate-500 cursor-not-allowed'}">
-                    ⚡ 스킬 ${myU ? `(💧${myU.skillMana})` : ''}
+                  <button onclick="window.__battleAction('skill')" ${canUseSkill ? '' : 'disabled'}
+                    class="px-4 py-2 rounded-xl font-black text-xs transition ${canUseSkill ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-lg shadow-amber-400/25' : 'bg-slate-800 text-slate-500 cursor-not-allowed'}">
+                    ⚡ 스킬
+                    ${myU ? `(💧${myU.skillMana}${myU.skillCd > 0 ? ` · ⏳${myU.skillCd}턴` : ''}${myU.skillMaxUses > 0 ? ` · ${myU.skillUsesLeft}/${myU.skillMaxUses}회` : ''})` : ''}
                   </button>
-                  ${hasUnique ? `
-                    <button onclick="window.__battleAction('unique')" ${canUseUnique ? '' : 'disabled'}
-                      class="px-3.5 py-2 rounded-xl font-black text-xs transition ${canUseUnique ? 'bg-gradient-to-r from-fuchsia-500 to-purple-500 hover:brightness-110 text-white shadow-lg shadow-purple-500/25' : 'bg-slate-800 text-slate-500 cursor-not-allowed'}">
-                      🌟 ${myU.uniqueSkill.name}
-                      ${myU.uniqueSkillCd > 0 ? `(⏳${myU.uniqueSkillCd}턴)` : (myU.uniqueSkill.maxUses > 0 ? `(${myU.uniqueSkillUsesLeft}/${myU.uniqueSkill.maxUses})` : '')}
-                    </button>
-                  ` : ''}
                   ${me.synergySkills.map((sk, idx) => `
                     <button onclick="window.__battleAction('synergy', ${idx})" ${isMyTurn && myU && !me.actedThisTurn ? '' : 'disabled'}
                       class="px-3.5 py-2 rounded-xl font-black text-xs transition ${isMyTurn && myU && !me.actedThisTurn ? 'bg-indigo-500 hover:bg-indigo-400 text-white' : 'bg-slate-800 text-slate-500 cursor-not-allowed'}">
@@ -3215,6 +3362,7 @@
     let admEditingSynId = '';
     let admEditingBossId = '';
     let admEditingQuestId = '';
+    let admEditingAIDiffId = '';
     let admPendingReset = false;
     let admUploadedImgData = '';
     let admUploadedBossImgData = '';
@@ -3229,9 +3377,11 @@
     ];
 
     function openAdminRoomModal() {
+      ensureServerStructures();
       const tabs = [
         ['cards',   '🃏', '카드 스튜디오',   `${SERVER.cards.length}종`],
         ['rates',   '🎲', '확률 · 경제',     '밸런스'],
+        ['ai',      '🤖', 'AI 난이도',       `${SERVER.aiDifficulties.length}단계`],
         ['synergy', '⚡', '시너지 관리',     `${SERVER.synergies.length}개`],
         ['boss',    '☠️', '보스전 관리',     `${SERVER.bosses.length}단계`],
         ['quests',  '🏆', '퀘스트 · 업적',   `${SERVER.quests.length}개`],
@@ -3244,6 +3394,7 @@
       if (adminSubTab === 'cards') {
         const editCard = admEditingCardId ? getCardDef(admEditingCardId) : null;
         const cName   = editCard ? editCard.name : '';
+        const cDesc   = editCard ? (editCard.description || '') : '';
         const cType   = editCard ? editCard.type : '유닛';
         const cRarity = editCard ? editCard.rarity : 'SR';
         const cAttr   = editCard ? editCard.attr : '불';
@@ -3253,6 +3404,8 @@
         const cSkName = editCard ? editCard.skillName : '파워 슬래시';
         const cSkMana = editCard ? editCard.skillMana : 2;
         const cSkPow  = editCard ? editCard.skillPower : 100;
+        const cSkCd   = editCard ? (editCard.skillCooldown || 0) : 0;
+        const cSkMax  = editCard ? (editCard.skillMaxUses || 0) : 0;
         const cSkHeal = editCard ? (editCard.skillHeal || 0) : 0;
         const cSkHScp = editCard ? (editCard.skillHealScope || 'self') : 'self';
         const cSkHCnt = editCard ? (editCard.skillHealCount || 1) : 1;
@@ -3263,13 +3416,11 @@
         const cEAtk   = editCard ? editCard.enhanceAtk : 12;
         const cEHp    = editCard ? editCard.enhanceHp : 25;
         const cESk    = editCard ? editCard.enhanceSkill : 15;
-        const cUnique = editCard ? editCard.uniqueEffect : '';
         const cBoss   = editCard ? !!editCard.isBossExclusive : false;
         const cImg    = admUploadedImgData || (editCard ? editCard.img : ART.fire);
 
-        const uSk = (editCard && editCard.uniqueSkill) || { name: '', damage: 0, heal: 0, healScope: 'self', healCount: 1, cooldown: 3, maxUses: 2 };
-        const fSk = (editCard && editCard.fieldSkill) || { enabled: false, name: '', status: '없음', damage: 0, heal: 0, healScope: 'self', healCount: 1 };
-        const opt = (editCard && editCard.cardOptions) || { shieldAmount: 0, cleanseStatus: false, manaGain: 0, reflectDamage: 0, damageReduction: 0, turnRegen: 0, buffAtk: 0, debuffEnemyAtk: 0, nullifyAttack: false };
+        const fSk = (editCard && editCard.fieldSkill) || normalizeFieldSkill({});
+        const opt = (editCard && editCard.cardOptions) || normalizeOptions({});
 
         const filteredCards = SERVER.cards.filter(c => {
           const matchType = admCardFilter === 'ALL' ? true : (admCardFilter === 'BOSS' ? c.isBossExclusive : c.type === admCardFilter);
@@ -3326,7 +3477,6 @@
                 ${editCard ? `<button onclick="window.__admNewCard()" class="px-3 py-1 rounded-lg bg-slate-800 text-[11px] font-bold text-slate-200">새 카드로 초기화</button>` : ''}
               </div>
 
-              <!-- Live Preview -->
               <div class="flex flex-col sm:flex-row gap-3 items-center bg-slate-950/80 border border-slate-800 rounded-xl p-3">
                 <div class="w-28 h-20 rounded-lg overflow-hidden border border-amber-400/40 shrink-0 bg-black">
                   <img id="adm-live-img" src="${cImg}" alt="미리보기" class="w-full h-full object-cover" />
@@ -3347,9 +3497,8 @@
 
               <input type="hidden" id="adm-c-id" value="${editCard ? editCard.id : ''}" />
 
-              <!-- 1. 기본 정보 -->
               <div class="space-y-2">
-                <div class="text-[11px] font-black text-amber-300">1. 기본 정보</div>
+                <div class="text-[11px] font-black text-amber-300">1. 기본 정보 &amp; 카드 설명</div>
                 <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                   <div class="col-span-2">
                     <label class="block text-[10px] text-slate-400 mb-1">카드 이름 *</label>
@@ -3382,18 +3531,33 @@
                       <input id="adm-c-boss" type="checkbox" ${cBoss?'checked':''} onchange="window.__admPreviewCard()" /> ☠️ 보스전 전용 카드 (뽑기 제외)
                     </label>
                   </div>
+                  <div class="col-span-2 sm:col-span-4">
+                    <label class="block text-[10px] text-slate-400 mb-1">📖 카드 설명 (도감·상세창 표시)</label>
+                    <textarea id="adm-c-desc" rows="2" placeholder="카드에 대한 스토리나 상세 설명을 입력하세요..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs">${cDesc}</textarea>
+                  </div>
                 </div>
               </div>
 
-              <!-- 2. 전투 스탯 · 상태이상 · 흡혈 -->
-              <div class="space-y-2">
-                <div class="text-[11px] font-black text-sky-300">2. 전투 스탯 · 기본 스킬 · 상태이상 &amp; 🩸 흡혈</div>
+              <div class="p-3 rounded-xl bg-amber-950/20 border border-amber-500/30 space-y-2">
+                <div class="text-[11px] font-black text-amber-300">2. ⚔️ 전투 스탯 &amp; ⚡ 통합 스킬 (쿨타임 · 최대 횟수 · 치료 · 흡혈)</div>
                 <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                   <div><label class="block text-[10px] text-slate-400 mb-1">체력 (HP)</label><input id="adm-c-hp" type="number" value="${cHp}" oninput="window.__admPreviewCard()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5" /></div>
                   <div><label class="block text-[10px] text-slate-400 mb-1">공격력 (ATK)</label><input id="adm-c-atk" type="number" value="${cAtk}" oninput="window.__admPreviewCard()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5" /></div>
                   <div><label class="block text-[10px] text-slate-400 mb-1">스킬 마나</label><input id="adm-c-skmana" type="number" value="${cSkMana}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5" /></div>
-                  <div><label class="block text-[10px] text-slate-400 mb-1">스킬 위력</label><input id="adm-c-skpow" type="number" value="${cSkPow}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5" /></div>
-                  <div class="col-span-2"><label class="block text-[10px] text-slate-400 mb-1">기본 스킬 이름</label><input id="adm-c-skname" value="${cSkName}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5" /></div>
+                  <div><label class="block text-[10px] text-slate-400 mb-1">스킬 데미지</label><input id="adm-c-skpow" type="number" value="${cSkPow}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5" /></div>
+                  <div class="col-span-2"><label class="block text-[10px] text-slate-400 mb-1">스킬 이름</label><input id="adm-c-skname" value="${cSkName}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5" /></div>
+                  <div><label class="block text-[10px] text-purple-300 mb-1">쿨타임 (턴)</label><input id="adm-c-skcd" type="number" min="0" value="${cSkCd}" class="w-full bg-slate-950 border border-purple-500/40 rounded-lg px-2 py-1.5" /></div>
+                  <div><label class="block text-[10px] text-purple-300 mb-1">최대 횟수 (0=무제한)</label><input id="adm-c-skmax" type="number" min="0" value="${cSkMax}" class="w-full bg-slate-950 border border-purple-500/40 rounded-lg px-2 py-1.5" /></div>
+                  <div><label class="block text-[10px] text-emerald-300 mb-1">스킬 회복량</label><input id="adm-c-skheal" type="number" min="0" value="${cSkHeal}" class="w-full bg-slate-950 border border-emerald-500/40 rounded-lg px-2 py-1.5" /></div>
+                  <div class="col-span-2">
+                    <label class="block text-[10px] text-emerald-300 mb-1">치료 범위</label>
+                    <select id="adm-c-skhscope" class="w-full bg-slate-950 border border-emerald-500/40 rounded-lg px-2 py-1.5">
+                      <option value="self" ${cSkHScp==='self'?'selected':''}>카드 본인</option>
+                      <option value="select" ${cSkHScp==='select'?'selected':''}>아군 N장 선택 치료</option>
+                      <option value="all" ${cSkHScp==='all'?'selected':''}>아군 전체 (본인 포함)</option>
+                    </select>
+                  </div>
+                  <div><label class="block text-[10px] text-emerald-300 mb-1">최대 선택 대상 수</label><input id="adm-c-skhcnt" type="number" min="1" max="4" value="${cSkHCnt}" class="w-full bg-slate-950 border border-emerald-500/40 rounded-lg px-2 py-1.5" /></div>
                   <div>
                     <label class="block text-[10px] text-slate-400 mb-1">상태이상</label>
                     <select id="adm-c-status" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5">
@@ -3406,56 +3570,18 @@
                       ${[['없음','없음(유닛)'],['공격','마법: 공격'],['보호','마법: 보호'],['지속','마법: 지속'],['함정-반격','함정: 반격']].map(([v,lbl]) => `<option value="${v}" ${cSpType===v?'selected':''}>${lbl}</option>`).join('')}
                     </select>
                   </div>
-                  <!-- Lifesteal Controls -->
-                  <div>
-                    <label class="block text-[10px] text-rose-300 font-bold mb-1">🩸 흡혈량 (회복치)</label>
-                    <input id="adm-c-lsamt" type="number" min="0" value="${cLsAmt}" class="w-full bg-slate-950 border border-rose-500/40 rounded-lg px-2 py-1.5" />
-                  </div>
+                  <div><label class="block text-[10px] text-rose-300 font-bold mb-1">🩸 흡혈량 (회복치)</label><input id="adm-c-lsamt" type="number" min="0" value="${cLsAmt}" class="w-full bg-slate-950 border border-rose-500/40 rounded-lg px-2 py-1.5" /></div>
                   <div class="flex items-end pb-1">
                     <label class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-rose-500/15 border border-rose-500/35 text-[10px] text-rose-200 font-bold cursor-pointer w-full">
                       <input id="adm-c-lsbasic" type="checkbox" ${cLsBas?'checked':''} /> 기본 공격 시 흡혈
                     </label>
                   </div>
-                  <div><label class="block text-[10px] text-emerald-300 mb-1">스킬 회복량</label><input id="adm-c-skheal" type="number" min="0" value="${cSkHeal}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5" /></div>
-                  <div>
-                    <label class="block text-[10px] text-emerald-300 mb-1">스킬 치료범위/수</label>
-                    <div class="flex gap-1">
-                      <select id="adm-c-skhscope" class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-1 py-1.5 text-[10px]">
-                        <option value="self" ${cSkHScp==='self'?'selected':''}>본인</option>
-                        <option value="select" ${cSkHScp==='select'?'selected':''}>선택</option>
-                        <option value="all" ${cSkHScp==='all'?'selected':''}>전체</option>
-                      </select>
-                      <input id="adm-c-skhcnt" type="number" min="1" max="4" value="${cSkHCnt}" class="w-10 bg-slate-950 border border-slate-700 rounded-lg px-1 py-1.5 text-center" title="치료 대상 수" />
-                    </div>
-                  </div>
                 </div>
               </div>
 
-              <!-- 3. 고유 스킬 (쿨타임 & 발동 횟수 & 치료 범위) -->
-              <div class="p-3 rounded-xl bg-purple-950/25 border border-purple-500/30 space-y-2">
-                <div class="text-[11px] font-black text-purple-300">3. 🌟 고유 스킬 설정 (쿨타임 · 발동 횟수 · 데미지/치료)</div>
-                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                  <div class="col-span-2"><label class="block text-[10px] text-slate-400 mb-1">고유 스킬 이름 (비우면 미사용)</label><input id="adm-u-name" value="${uSk.name||''}" placeholder="예: 인페르노 노바" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5" /></div>
-                  <div><label class="block text-[10px] text-slate-400 mb-1">쿨타임 (턴)</label><input id="adm-u-cd" type="number" min="0" value="${uSk.cooldown}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5" /></div>
-                  <div><label class="block text-[10px] text-slate-400 mb-1">최대 횟수 (0=무제한)</label><input id="adm-u-max" type="number" min="0" value="${uSk.maxUses}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5" /></div>
-                  <div><label class="block text-[10px] text-rose-300 mb-1">고유스킬 데미지</label><input id="adm-u-dmg" type="number" min="0" value="${uSk.damage}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5" /></div>
-                  <div><label class="block text-[10px] text-emerald-300 mb-1">고유스킬 회복량</label><input id="adm-u-heal" type="number" min="0" value="${uSk.heal}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5" /></div>
-                  <div>
-                    <label class="block text-[10px] text-emerald-300 mb-1">치료 범위</label>
-                    <select id="adm-u-hscope" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5">
-                      <option value="self" ${uSk.healScope==='self'?'selected':''}>카드 본인</option>
-                      <option value="select" ${uSk.healScope==='select'?'selected':''}>아군 N장 선택</option>
-                      <option value="all" ${uSk.healScope==='all'?'selected':''}>아군 전체(본인포함)</option>
-                    </select>
-                  </div>
-                  <div><label class="block text-[10px] text-emerald-300 mb-1">치료 대상 수 (N장)</label><input id="adm-u-hcnt" type="number" min="1" max="4" value="${uSk.healCount}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5" /></div>
-                </div>
-              </div>
-
-              <!-- 4. 필드 스킬 (유닛 등장 시 1회 자동 발동, 상태이상 중첩, 흡혈 불가) -->
               <div class="p-3 rounded-xl bg-emerald-950/25 border border-emerald-500/30 space-y-2">
                 <div class="flex items-center justify-between gap-2">
-                  <div class="text-[11px] font-black text-emerald-300">4. 🌋 필드 스킬 (등장 시 전투당 1회 · 상태이상 중첩 · 흡혈 불가)</div>
+                  <div class="text-[11px] font-black text-emerald-300">3. 🌋 필드 스킬 (등장 시 전투당 1회 · 상태이상 중첩 · 흡혈 불가)</div>
                   <label class="flex items-center gap-1.5 text-[11px] font-bold text-emerald-200 cursor-pointer">
                     <input id="adm-f-en" type="checkbox" ${fSk.enabled?'checked':''} /> 필드 스킬 보유
                   </label>
@@ -3482,9 +3608,8 @@
                 </div>
               </div>
 
-              <!-- 5. 확장 카드 특수 옵션 (유닛/마법/함정 공통 실제 적용) -->
               <div class="p-3 rounded-xl bg-sky-950/25 border border-sky-500/30 space-y-2">
-                <div class="text-[11px] font-black text-sky-300">5. ✨ 확장 카드 옵션 (보호막 · 상태이상 해제 · 마나 · 반사 · 디버프 등)</div>
+                <div class="text-[11px] font-black text-sky-300">4. ✨ 확장 카드 옵션 (보호막 · 상태이상 해제 · 마나 · 반사 · 디버프 등)</div>
                 <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                   <div><label class="block text-[10px] text-slate-400 mb-1">🛡️ 보호막 부여</label><input id="adm-opt-shield" type="number" min="0" value="${opt.shieldAmount}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5" /></div>
                   <div><label class="block text-[10px] text-slate-400 mb-1">💧 마나 즉시 회복</label><input id="adm-opt-mana" type="number" min="0" value="${opt.manaGain}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5" /></div>
@@ -3498,13 +3623,11 @@
                     <label class="flex items-center gap-1.5 text-purple-200 cursor-pointer"><input id="adm-opt-nullify" type="checkbox" ${opt.nullifyAttack?'checked':''} /> 🔮 함정 공격 무효화</label>
                   </div>
                 </div>
-                <input id="adm-c-unique" value="${cUnique}" placeholder="카드 요약 설명 메모 (도감/필드 표시용)" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs" />
               </div>
 
-              <!-- 6. 강화 성장치 & 일러스트 -->
               <div class="grid sm:grid-cols-2 gap-3">
                 <div class="space-y-1.5">
-                  <div class="text-[11px] font-black text-amber-300">6. 🔨 1강당 성장치</div>
+                  <div class="text-[11px] font-black text-amber-300">5. 🔨 1강당 성장치</div>
                   <div class="grid grid-cols-3 gap-1.5 text-xs">
                     <div><label class="block text-[10px] text-slate-400">+ATK</label><input id="adm-c-eatk" type="number" value="${cEAtk}" oninput="window.__admPreviewCard()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1" /></div>
                     <div><label class="block text-[10px] text-slate-400">+HP</label><input id="adm-c-ehp" type="number" value="${cEHp}" oninput="window.__admPreviewCard()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1" /></div>
@@ -3512,7 +3635,7 @@
                   </div>
                 </div>
                 <div class="space-y-1.5">
-                  <div class="text-[11px] font-black text-purple-300">7. 일러스트 선택/업로드</div>
+                  <div class="text-[11px] font-black text-purple-300">6. 일러스트 선택/업로드</div>
                   <div class="grid grid-cols-6 gap-1">
                     ${ART_PRESETS.map(p => `
                       <button type="button" onclick="window.__admPickArt('${p.key}', 'card')" class="rounded overflow-hidden border ${cImg===p.src ? 'border-amber-400 ring-1 ring-amber-400' : 'border-slate-700'}">
@@ -3635,6 +3758,78 @@
           </div>
         `;
 
+      // ---------------- TAB AI: AI DIFFICULTY & DECK MANAGER ----------------
+      } else if (adminSubTab === 'ai') {
+        const editAI = admEditingAIDiffId ? SERVER.aiDifficulties.find(d => d.id === admEditingAIDiffId) : null;
+        const selUnits = editAI ? (editAI.unitCardIds || []) : [];
+        const selSpecs = editAI ? (editAI.specialCardIds || []) : [];
+        const unitCards = SERVER.cards.filter(c => c.type === '유닛');
+        const specCards = SERVER.cards.filter(c => c.type !== '유닛');
+
+        bodyHtml = `
+          <div class="grid lg:grid-cols-12 gap-4 items-start text-xs">
+            <div class="lg:col-span-5 bg-slate-900/80 border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <h4 class="font-black text-sky-300">🤖 AI 난이도 목록 (${SERVER.aiDifficulties.length})</h4>
+                <button onclick="window.__admNewAI()" class="px-2.5 py-1 rounded-lg bg-sky-500 text-slate-950 font-black text-[11px]">+ 새 난이도</button>
+              </div>
+              <div class="max-h-[440px] overflow-y-auto space-y-2 pr-1">
+                ${SERVER.aiDifficulties.map(d => `
+                  <div class="p-3 rounded-xl border ${d.id===admEditingAIDiffId ? 'bg-sky-500/15 border-sky-400' : 'bg-slate-950/70 border-slate-800'} space-y-1">
+                    <div class="flex items-center justify-between gap-2">
+                      <b class="text-white">${d.name}</b>
+                      <div class="flex gap-1 shrink-0">
+                        <button onclick="window.__admEditAI('${d.id}')" class="px-2 py-0.5 rounded bg-sky-500/25 text-sky-200 text-[10px] font-bold">수정</button>
+                        <button onclick="window.__admDelAI('${d.id}')" class="px-2 py-0.5 rounded bg-rose-500/25 text-rose-200 text-[10px] font-bold">삭제</button>
+                      </div>
+                    </div>
+                    <div class="text-[10px] text-amber-300 font-bold">승리 보상 🪙${d.rewardCoins} · 카드 강화 +${d.enhanceLevel||0}강 · 스킬확률 ${Math.round((d.smartSkillChance||0.5)*100)}%</div>
+                    <div class="text-[10px] text-slate-400 truncate">유닛 ${(d.unitCardIds||[]).length}장 · 마법/함정 ${(d.specialCardIds||[]).length}장</div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="lg:col-span-7 bg-slate-900/80 border border-slate-800 rounded-2xl p-4 space-y-3">
+              <h4 class="font-black text-sky-300">${editAI ? `✏️ AI 난이도 수정: ${editAI.name}` : '➕ 새 AI 난이도 추가'}</h4>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div class="col-span-2"><label class="block text-[10px] text-slate-400 mb-1">난이도 이름 *</label><input id="adm-ai-name" value="${editAI ? editAI.name : ''}" placeholder="예: 지옥급 듀얼리스트" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5" /></div>
+                <div><label class="block text-[10px] text-slate-400 mb-1">승리 보상 코인</label><input id="adm-ai-reward" type="number" value="${editAI ? editAI.rewardCoins : 40}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5" /></div>
+                <div><label class="block text-[10px] text-slate-400 mb-1">AI 카드 강화(+강)</label><input id="adm-ai-enh" type="number" min="0" value="${editAI ? (editAI.enhanceLevel||0) : 0}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5" /></div>
+                <div class="col-span-3"><label class="block text-[10px] text-slate-400 mb-1">난이도 설명</label><input id="adm-ai-desc" value="${editAI ? (editAI.desc||'') : ''}" placeholder="이 난이도의 특징을 설명하세요" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5" /></div>
+                <div><label class="block text-[10px] text-slate-400 mb-1">스킬 사용률(%)</label><input id="adm-ai-chance" type="number" min="0" max="100" value="${editAI ? Math.round((editAI.smartSkillChance||0.55)*100) : 55}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5" /></div>
+              </div>
+              <div>
+                <label class="block text-[10px] text-amber-300 font-bold mb-1">⚔️ AI가 들고 나올 유닛 카드 선택 (최대 4장 권장)</label>
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-36 overflow-y-auto p-2 bg-slate-950 rounded-xl border border-slate-800">
+                  ${unitCards.map(c => `
+                    <label class="flex items-center gap-1.5 p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 cursor-pointer text-[11px]">
+                      <input type="checkbox" class="adm-ai-unit-chk" value="${c.id}" ${selUnits.includes(c.id)?'checked':''} />
+                      <span class="truncate">${ATTR_META[c.attr]?.icon||''} ${c.name}</span>
+                    </label>
+                  `).join('')}
+                </div>
+              </div>
+              <div>
+                <label class="block text-[10px] text-sky-300 font-bold mb-1">🔮 AI가 들고 나올 마법/함정 카드 선택 (최대 2장 권장)</label>
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-28 overflow-y-auto p-2 bg-slate-950 rounded-xl border border-slate-800">
+                  ${specCards.map(c => `
+                    <label class="flex items-center gap-1.5 p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 cursor-pointer text-[11px]">
+                      <input type="checkbox" class="adm-ai-spec-chk" value="${c.id}" ${selSpecs.includes(c.id)?'checked':''} />
+                      <span class="truncate">${c.type}·${c.name}</span>
+                    </label>
+                  `).join('')}
+                </div>
+              </div>
+              <div class="flex justify-end">
+                <button onclick="window.__admSaveAI()" class="px-5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black">
+                  💾 ${editAI ? 'AI 난이도 수정 저장' : 'AI 난이도 추가'}
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+
       // ---------------- TAB 3: SYNERGY MANAGER ----------------
       } else if (adminSubTab === 'synergy') {
         const editSyn = admEditingSynId ? SERVER.synergies.find(x => x.id === admEditingSynId) : null;
@@ -3718,23 +3913,25 @@
       // ---------------- TAB 4: BOSS STAGE MANAGER ----------------
       } else if (adminSubTab === 'boss') {
         const bossCards = SERVER.cards.filter(c => c.isBossExclusive);
-        const editBoss = admEditingBossId ? SERVER.bosses.find(b => b.id === admEditingBossId) : null;
+        const editBoss = admEditingBossId ? normalizeBoss(SERVER.bosses.find(b => b.id === admEditingBossId)) : null;
         const bImg = admUploadedBossImgData || (editBoss ? editBoss.img : ART.dark);
+        const bFs = (editBoss && editBoss.fieldSkill) || normalizeFieldSkill({});
+        const bOpt = (editBoss && editBoss.cardOptions) || normalizeOptions({});
 
         bodyHtml = `
           <div class="grid lg:grid-cols-12 gap-4 items-start text-xs">
-            <div class="lg:col-span-5 bg-slate-900/80 border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
+            <div class="lg:col-span-4 bg-slate-900/80 border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
               <div class="flex items-center justify-between">
-                <h4 class="font-black text-fuchsia-300">☠️ 보스 단계 목록 (${SERVER.bosses.length})</h4>
+                <h4 class="font-black text-fuchsia-300">☠️ 보스 단계 (${SERVER.bosses.length})</h4>
                 <button onclick="window.__admNewBoss()" class="px-2.5 py-1 rounded-lg bg-fuchsia-500 text-white font-black text-[11px]">+ 새 단계</button>
               </div>
-              <div class="max-h-[420px] overflow-y-auto space-y-2 pr-1">
-                ${[...SERVER.bosses].sort((a,b)=>a.stage-b.stage).map(b => `
-                  <div class="flex items-center gap-2.5 p-2.5 rounded-xl border ${b.id===admEditingBossId ? 'bg-fuchsia-500/15 border-fuchsia-400' : 'bg-slate-950/70 border-slate-800'}">
-                    <img src="${b.img || ART.dark}" alt="${b.name}" class="w-14 h-12 object-cover rounded-lg border border-fuchsia-500/30 shrink-0" />
+              <div class="max-h-[500px] overflow-y-auto space-y-2 pr-1">
+                ${[...SERVER.bosses].map(normalizeBoss).sort((a,b)=>a.stage-b.stage).map(b => `
+                  <div class="flex items-center gap-2 p-2.5 rounded-xl border ${b.id===admEditingBossId ? 'bg-fuchsia-500/15 border-fuchsia-400' : 'bg-slate-950/70 border-slate-800'}">
+                    <img src="${b.img || ART.dark}" alt="${b.name}" class="w-12 h-11 object-cover rounded-lg border border-fuchsia-500/30 shrink-0" />
                     <div class="flex-1 min-w-0">
                       <div class="font-black text-fuchsia-200 truncate">STAGE ${b.stage}: ${b.name}</div>
-                      <div class="text-[10px] text-slate-400">❤️${b.hp} ⚔️${b.atk} · 보상 🪙${b.rewardCoins}</div>
+                      <div class="text-[10px] text-slate-400">❤️${b.hp} ⚔️${b.atk} · 🪙${b.rewardCoins} ${b.fieldSkill?.enabled?'· 🌋':''}</div>
                     </div>
                     <div class="flex flex-col gap-1 shrink-0">
                       <button onclick="window.__admEditBoss('${b.id}')" class="px-2 py-0.5 rounded bg-sky-500/25 text-sky-200 text-[10px] font-bold">수정</button>
@@ -3745,71 +3942,91 @@
               </div>
             </div>
 
-            <div class="lg:col-span-7 bg-slate-900/80 border border-slate-800 rounded-2xl p-4 space-y-3">
+            <div class="lg:col-span-8 bg-slate-900/80 border border-slate-800 rounded-2xl p-4 space-y-3">
               <h4 class="font-black text-fuchsia-300">${editBoss ? `✏️ 보스 수정: STAGE ${editBoss.stage} ${editBoss.name}` : '☠️ 새 보스 단계 추가'}</h4>
-              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                <div>
-                  <label class="block text-[10px] text-slate-400 mb-1">보스 단계</label>
-                  <input id="adm-b-stage" type="number" value="${editBoss ? editBoss.stage : SERVER.bosses.length + 1}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5" />
-                </div>
-                <div class="col-span-2">
-                  <label class="block text-[10px] text-slate-400 mb-1">보스 이름 *</label>
-                  <input id="adm-b-name" value="${editBoss ? editBoss.name : ''}" placeholder="예: 심해의 파괴자 크라켄" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5" />
-                </div>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div><label class="block text-[10px] text-slate-400 mb-1">보스 단계</label><input id="adm-b-stage" type="number" value="${editBoss ? editBoss.stage : SERVER.bosses.length + 1}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5" /></div>
+                <div class="col-span-2"><label class="block text-[10px] text-slate-400 mb-1">보스 이름 *</label><input id="adm-b-name" value="${editBoss ? editBoss.name : ''}" placeholder="예: 심해의 파괴자 크라켄" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5" /></div>
                 <div>
                   <label class="block text-[10px] text-slate-400 mb-1">속성</label>
                   <select id="adm-b-attr" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5">
                     ${ATTRIBUTES.map(a => `<option value="${a}" ${editBoss&&editBoss.attr===a?'selected':''}>${a}</option>`).join('')}
                   </select>
                 </div>
-                <div>
-                  <label class="block text-[10px] text-slate-400 mb-1">보스 체력 (HP)</label>
-                  <input id="adm-b-hp" type="number" value="${editBoss ? editBoss.hp : 550}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5" />
+                <div class="col-span-2 sm:col-span-4">
+                  <label class="block text-[10px] text-slate-400 mb-1">📖 보스 설명</label>
+                  <textarea id="adm-b-desc" rows="2" placeholder="보스의 배경 스토리나 특징을 입력하세요..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs">${editBoss ? (editBoss.description||'') : ''}</textarea>
                 </div>
-                <div>
-                  <label class="block text-[10px] text-slate-400 mb-1">보스 공격력 (ATK)</label>
-                  <input id="adm-b-atk" type="number" value="${editBoss ? editBoss.atk : 100}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5" />
-                </div>
-                <div>
-                  <label class="block text-[10px] text-slate-400 mb-1">보스 스킬명</label>
-                  <input id="adm-b-skname" value="${editBoss ? editBoss.skillName : '파멸의 포효'}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5" />
-                </div>
-                <div>
-                  <label class="block text-[10px] text-slate-400 mb-1">스킬 위력</label>
-                  <input id="adm-b-skpow" type="number" value="${editBoss ? editBoss.skillPower : 135}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5" />
-                </div>
+                <div><label class="block text-[10px] text-slate-400 mb-1">보스 HP</label><input id="adm-b-hp" type="number" value="${editBoss ? editBoss.hp : 550}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5" /></div>
+                <div><label class="block text-[10px] text-slate-400 mb-1">보스 ATK</label><input id="adm-b-atk" type="number" value="${editBoss ? editBoss.atk : 100}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5" /></div>
+                <div><label class="block text-[10px] text-slate-400 mb-1">보스 스킬명</label><input id="adm-b-skname" value="${editBoss ? editBoss.skillName : '파멸의 포효'}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5" /></div>
+                <div><label class="block text-[10px] text-slate-400 mb-1">스킬 위력</label><input id="adm-b-skpow" type="number" value="${editBoss ? editBoss.skillPower : 135}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5" /></div>
+                <div><label class="block text-[10px] text-purple-300 mb-1">스킬 쿨타임(턴)</label><input id="adm-b-skcd" type="number" min="0" value="${editBoss ? editBoss.skillCooldown : 2}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5" /></div>
+                <div><label class="block text-[10px] text-purple-300 mb-1">최대 횟수(0=무제한)</label><input id="adm-b-skmax" type="number" min="0" value="${editBoss ? editBoss.skillMaxUses : 0}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5" /></div>
+                <div><label class="block text-[10px] text-emerald-300 mb-1">스킬 회복량</label><input id="adm-b-skheal" type="number" min="0" value="${editBoss ? editBoss.skillHeal : 0}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5" /></div>
                 <div>
                   <label class="block text-[10px] text-slate-400 mb-1">부여 상태이상</label>
                   <select id="adm-b-status" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5">
                     ${STATUS_LIST.map(s => `<option value="${s}" ${editBoss&&editBoss.statusEffect===s?'selected':''}>${s}</option>`).join('')}
                   </select>
                 </div>
-                <div>
-                  <label class="block text-[10px] text-slate-400 mb-1">승리 보상 코인</label>
-                  <input id="adm-b-coins" type="number" value="${editBoss ? editBoss.rewardCoins : 800}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5" />
+                <div><label class="block text-[10px] text-rose-300 mb-1">🩸 보스 흡혈량</label><input id="adm-b-lsamt" type="number" min="0" value="${editBoss ? editBoss.lifestealAmount : 0}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5" /></div>
+                <div class="flex items-end pb-1">
+                  <label class="flex items-center gap-1.5 px-2 py-1.5 rounded-lg bg-rose-500/15 border border-rose-500/35 text-[10px] text-rose-200 font-bold cursor-pointer w-full">
+                    <input id="adm-b-lsbasic" type="checkbox" ${editBoss&&editBoss.lifestealOnBasic?'checked':''} /> 기본 공격 흡혈
+                  </label>
                 </div>
-                <div class="col-span-2">
-                  <label class="block text-[10px] text-slate-400 mb-1">보상 전용 카드 (☠️ 보스전용)</label>
+                <div><label class="block text-[10px] text-amber-300 mb-1">보상 코인</label><input id="adm-b-coins" type="number" value="${editBoss ? editBoss.rewardCoins : 800}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5" /></div>
+                <div>
+                  <label class="block text-[10px] text-fuchsia-300 mb-1">최초 1회 보상 ☠️카드</label>
                   <select id="adm-b-card" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5">
                     <option value="">전용 카드 없음</option>
                     ${bossCards.map(c => `<option value="${c.id}" ${editBoss&&editBoss.rewardCardId===c.id?'selected':''}>${c.name}</option>`).join('')}
                   </select>
                 </div>
               </div>
+
+              <div class="p-2.5 rounded-xl bg-emerald-950/25 border border-emerald-500/30 space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-black text-emerald-300">🌋 보스 필드 스킬 (등장 시 1회 · 흡혈 불가)</span>
+                  <label class="flex items-center gap-1.5 text-[11px] font-bold text-emerald-200 cursor-pointer"><input id="adm-bf-en" type="checkbox" ${bFs.enabled?'checked':''} /> 활성화</label>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <input id="adm-bf-name" value="${bFs.name||''}" placeholder="필드스킬 이름" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1" />
+                  <select id="adm-bf-status" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1">
+                    ${STATUS_LIST.map(s => `<option value="${s}" ${bFs.status===s?'selected':''}>상태: ${s}</option>`).join('')}
+                  </select>
+                  <input id="adm-bf-dmg" type="number" min="0" value="${bFs.damage}" placeholder="등장 데미지" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1" />
+                  <input id="adm-bf-heal" type="number" min="0" value="${bFs.heal}" placeholder="등장 회복량" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1" />
+                </div>
+              </div>
+
+              <div class="p-2.5 rounded-xl bg-sky-950/25 border border-sky-500/30 space-y-2">
+                <div class="text-[11px] font-black text-sky-300">✨ 보스 확장 옵션</div>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div><label class="block text-[10px] text-slate-400">🛡️ 보호막</label><input id="adm-bo-shield" type="number" min="0" value="${bOpt.shieldAmount}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1" /></div>
+                  <div><label class="block text-[10px] text-slate-400">🌿 반사 데미지</label><input id="adm-bo-reflect" type="number" min="0" value="${bOpt.reflectDamage}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1" /></div>
+                  <div><label class="block text-[10px] text-slate-400">🪨 피해 감소</label><input id="adm-bo-dmgred" type="number" min="0" value="${bOpt.damageReduction}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1" /></div>
+                  <div><label class="block text-[10px] text-slate-400">💚 매 턴 재생</label><input id="adm-bo-regen" type="number" min="0" value="${bOpt.turnRegen}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1" /></div>
+                  <div><label class="block text-[10px] text-slate-400">⚔️ 등장 ATK버프</label><input id="adm-bo-buffatk" type="number" min="0" value="${bOpt.buffAtk}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1" /></div>
+                  <div><label class="block text-[10px] text-slate-400">🔻 상대 ATK감소</label><input id="adm-bo-debuffatk" type="number" min="0" value="${bOpt.debuffEnemyAtk}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1" /></div>
+                  <div><label class="block text-[10px] text-slate-400">💧 등장 마나+</label><input id="adm-bo-mana" type="number" min="0" value="${bOpt.manaGain}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1" /></div>
+                  <div class="flex items-end pb-1"><label class="flex items-center gap-1 text-[10px] text-emerald-200 font-bold"><input id="adm-bo-cleanse" type="checkbox" ${bOpt.cleanseStatus?'checked':''} /> ✨ 상태이상 해제</label></div>
+                </div>
+              </div>
+
               <div class="space-y-1.5">
-                <label class="block text-[10px] text-slate-400">보스 이미지 선택 또는 업로드</label>
-                <div class="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+                <div class="grid grid-cols-6 gap-1">
                   ${ART_PRESETS.map(p => `
-                    <button type="button" onclick="window.__admPickArt('${p.key}', 'boss')" class="rounded-lg overflow-hidden border ${bImg===p.src ? 'border-fuchsia-400 ring-2 ring-fuchsia-400/50' : 'border-slate-700'}">
-                      <img src="${p.src}" alt="${p.label}" class="w-full h-10 object-cover" />
+                    <button type="button" onclick="window.__admPickArt('${p.key}', 'boss')" class="rounded overflow-hidden border ${bImg===p.src ? 'border-fuchsia-400 ring-1 ring-fuchsia-400' : 'border-slate-700'}">
+                      <img src="${p.src}" alt="${p.label}" class="w-full h-8 object-cover" />
                     </button>
                   `).join('')}
                 </div>
-                <div class="grid sm:grid-cols-2 gap-2">
-                  <input id="adm-b-img" value="${bImg && !bImg.startsWith('data:') ? bImg : ''}" placeholder="보스 이미지 URL (선택)" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5" />
-                  <label class="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-bold cursor-pointer">
-                    📁 보스 사진 업로드
-                    <input type="file" accept="image/*" class="hidden" onchange="window.__admUploadArt(this, 'boss')" />
+                <div class="flex gap-1.5">
+                  <input id="adm-b-img" value="${bImg && !bImg.startsWith('data:') ? bImg : ''}" placeholder="보스 이미지 URL (선택)" class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1" />
+                  <label class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[11px] font-bold cursor-pointer whitespace-nowrap">
+                    📁 업로드 <input type="file" accept="image/*" class="hidden" onchange="window.__admUploadArt(this, 'boss')" />
                   </label>
                 </div>
               </div>
@@ -3998,7 +4215,8 @@
     window.__sellSystem = sellToSystem;
     window.__claimQuest = claimQuest;
 
-    window.__startAI = () => startBattle('AI');
+    window.__selectAIDiff = (id) => { selectedAIDiffId = id; playSFX('click'); renderApp(); };
+    window.__startAI = (diffId) => startBattle('AI', { diffId });
     window.__startPvPPlayer = (id) => startBattle('PVP_PLAYER', { targetId: id });
     window.__startBossBattle = (bossId) => startBattle('BOSS', { bossId });
     window.__createPvPRoom = createLivePvPRoom;
@@ -4148,9 +4366,12 @@
       const defaultArt = type !== '유닛' ? ART.magic : (ART[attr === '불' ? 'fire' : attr === '물' ? 'water' : attr === '풀' ? 'grass' : attr === '어둠' ? 'dark' : 'light'] || ART.light);
 
       const old = existingId ? getCardDef(existingId) : null;
+      const descTxt = document.getElementById('adm-c-desc').value.trim();
       const cardObj = {
         id: existingId || ('c_custom_' + uidGen()),
         name,
+        description: descTxt,
+        uniqueEffect: descTxt || '없음',
         type,
         rarity: document.getElementById('adm-c-rarity').value,
         attr,
@@ -4160,22 +4381,15 @@
         skillName: document.getElementById('adm-c-skname').value.trim() || '기본 스킬',
         skillMana: Number(document.getElementById('adm-c-skmana').value || 2),
         skillPower: Number(document.getElementById('adm-c-skpow').value || 60),
-        skillHeal: Number(document.getElementById('adm-c-skheal').value || 0),
+        skillCooldown: Math.max(0, Number(document.getElementById('adm-c-skcd').value || 0)),
+        skillMaxUses: Math.max(0, Number(document.getElementById('adm-c-skmax').value || 0)),
+        skillHeal: Math.max(0, Number(document.getElementById('adm-c-skheal').value || 0)),
         skillHealScope: document.getElementById('adm-c-skhscope').value || 'self',
         skillHealCount: Math.max(1, Number(document.getElementById('adm-c-skhcnt').value || 1)),
         statusEffect: document.getElementById('adm-c-status').value,
         lifestealAmount: Math.max(0, Number(document.getElementById('adm-c-lsamt').value || 0)),
         lifestealOnBasic: !!document.getElementById('adm-c-lsbasic').checked,
         spellType: document.getElementById('adm-c-spelltype').value,
-        uniqueSkill: {
-          name: document.getElementById('adm-u-name').value.trim(),
-          damage: Math.max(0, Number(document.getElementById('adm-u-dmg').value || 0)),
-          heal: Math.max(0, Number(document.getElementById('adm-u-heal').value || 0)),
-          healScope: document.getElementById('adm-u-hscope').value || 'self',
-          healCount: Math.max(1, Number(document.getElementById('adm-u-hcnt').value || 1)),
-          cooldown: Math.max(0, Number(document.getElementById('adm-u-cd').value || 0)),
-          maxUses: Math.max(0, Number(document.getElementById('adm-u-max').value || 0)),
-        },
         fieldSkill: {
           enabled: !!document.getElementById('adm-f-en').checked,
           name: document.getElementById('adm-f-name').value.trim(),
@@ -4199,7 +4413,6 @@
         enhanceAtk: Number(document.getElementById('adm-c-eatk').value || 10),
         enhanceHp: Number(document.getElementById('adm-c-ehp').value || 20),
         enhanceSkill: Number(document.getElementById('adm-c-esk').value || 12),
-        uniqueEffect: document.getElementById('adm-c-unique').value.trim() || '없음',
         img: imgInput || admUploadedImgData || (old ? old.img : defaultArt),
         isBossExclusive: isBoss
       };
@@ -4313,6 +4526,44 @@
     };
     window.__admNewBoss = () => { admEditingBossId = ''; admUploadedBossImgData = ''; openAdminRoomModal(); };
     window.__admEditBoss = (id) => { admEditingBossId = id; admUploadedBossImgData = ''; openAdminRoomModal(); };
+    window.__admNewAI = () => { admEditingAIDiffId = ''; openAdminRoomModal(); };
+    window.__admEditAI = (id) => { admEditingAIDiffId = id; openAdminRoomModal(); };
+    window.__admSaveAI = () => {
+      ensureServerStructures();
+      const name = document.getElementById('adm-ai-name').value.trim();
+      if (!name) { showToast('난이도 이름을 입력하세요.', 'error'); return; }
+      const units = [...document.querySelectorAll('.adm-ai-unit-chk:checked')].map(el => el.value);
+      const specs = [...document.querySelectorAll('.adm-ai-spec-chk:checked')].map(el => el.value);
+      const obj = {
+        id: admEditingAIDiffId || ('ai_' + uidGen()),
+        name,
+        desc: document.getElementById('adm-ai-desc').value.trim(),
+        rewardCoins: Math.max(0, Number(document.getElementById('adm-ai-reward').value || 30)),
+        enhanceLevel: Math.max(0, Number(document.getElementById('adm-ai-enh').value || 0)),
+        smartSkillChance: Math.min(1, Math.max(0, Number(document.getElementById('adm-ai-chance').value || 55) / 100)),
+        unitCardIds: units,
+        specialCardIds: specs
+      };
+      const idx = SERVER.aiDifficulties.findIndex(d => d.id === obj.id);
+      if (idx >= 0) SERVER.aiDifficulties[idx] = obj;
+      else SERVER.aiDifficulties.push(obj);
+      admEditingAIDiffId = '';
+      saveServer(true, 'admin');
+      playSFX('gacha');
+      showToast(`AI 난이도 [${name}] 저장 완료!`, 'success');
+      openAdminRoomModal();
+      renderApp();
+    };
+    window.__admDelAI = (id) => {
+      ensureServerStructures();
+      if (SERVER.aiDifficulties.length <= 1) { showToast('최소 1개 이상의 AI 난이도가 필요합니다.', 'error'); return; }
+      SERVER.aiDifficulties = SERVER.aiDifficulties.filter(d => d.id !== id);
+      if (admEditingAIDiffId === id) admEditingAIDiffId = '';
+      saveServer(true, 'admin');
+      openAdminRoomModal();
+      renderApp();
+    };
+
     window.__admAddBoss = () => {
       const name = document.getElementById('adm-b-name').value.trim();
       if (!name) { showToast('보스 이름을 입력하세요.', 'error'); return; }
@@ -4322,12 +4573,38 @@
         id: admEditingBossId || ('boss_' + uidGen()),
         stage: Number(document.getElementById('adm-b-stage').value || SERVER.bosses.length + 1),
         name,
+        description: document.getElementById('adm-b-desc').value.trim(),
         attr: document.getElementById('adm-b-attr').value,
         hp: Number(document.getElementById('adm-b-hp').value || 500),
         atk: Number(document.getElementById('adm-b-atk').value || 95),
         skillName: document.getElementById('adm-b-skname').value.trim() || '보스 필살기',
         skillPower: Number(document.getElementById('adm-b-skpow').value || 130),
+        skillCooldown: Math.max(0, Number(document.getElementById('adm-b-skcd').value || 0)),
+        skillMaxUses: Math.max(0, Number(document.getElementById('adm-b-skmax').value || 0)),
+        skillHeal: Math.max(0, Number(document.getElementById('adm-b-skheal').value || 0)),
         statusEffect: document.getElementById('adm-b-status').value,
+        lifestealAmount: Math.max(0, Number(document.getElementById('adm-b-lsamt').value || 0)),
+        lifestealOnBasic: !!document.getElementById('adm-b-lsbasic').checked,
+        fieldSkill: {
+          enabled: !!document.getElementById('adm-bf-en').checked,
+          name: document.getElementById('adm-bf-name').value.trim(),
+          status: document.getElementById('adm-bf-status').value,
+          damage: Math.max(0, Number(document.getElementById('adm-bf-dmg').value || 0)),
+          heal: Math.max(0, Number(document.getElementById('adm-bf-heal').value || 0)),
+          healScope: 'self',
+          healCount: 1
+        },
+        cardOptions: {
+          shieldAmount: Math.max(0, Number(document.getElementById('adm-bo-shield').value || 0)),
+          cleanseStatus: !!document.getElementById('adm-bo-cleanse').checked,
+          manaGain: Math.max(0, Number(document.getElementById('adm-bo-mana').value || 0)),
+          reflectDamage: Math.max(0, Number(document.getElementById('adm-bo-reflect').value || 0)),
+          damageReduction: Math.max(0, Number(document.getElementById('adm-bo-dmgred').value || 0)),
+          turnRegen: Math.max(0, Number(document.getElementById('adm-bo-regen').value || 0)),
+          buffAtk: Math.max(0, Number(document.getElementById('adm-bo-buffatk').value || 0)),
+          debuffEnemyAtk: Math.max(0, Number(document.getElementById('adm-bo-debuffatk').value || 0)),
+          nullifyAttack: false
+        },
         rewardCoins: Number(document.getElementById('adm-b-coins').value || 700),
         rewardCardId: document.getElementById('adm-b-card').value,
         img: imgInput || admUploadedBossImgData || (old ? old.img : ART.dark)
@@ -4337,7 +4614,7 @@
       else SERVER.bosses.push(obj);
       admEditingBossId = '';
       admUploadedBossImgData = '';
-      saveServer();
+      saveServer(true, 'admin');
       playSFX('gacha');
       showToast(`보스 [STAGE ${obj.stage}: ${obj.name}] 저장 완료!`, 'success');
       openAdminRoomModal();
