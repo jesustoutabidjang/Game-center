@@ -43,6 +43,8 @@ function mergeServerState(current, incoming, actorId) {
     merged.synergies = incoming.synergies;
     merged.bosses = incoming.bosses;
     merged.quests = incoming.quests;
+    if (incoming.aiDifficulties) merged.aiDifficulties = incoming.aiDifficulties;
+    if (incoming.elementEffects) merged.elementEffects = incoming.elementEffects;
   }
 
   // 3. Accept newer market listings and PvP rooms
