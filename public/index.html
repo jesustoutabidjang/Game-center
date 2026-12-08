@@ -226,7 +226,7 @@
     <div class="w-full max-w-lg bg-[#121629]/95 border border-amber-400/30 rounded-2xl p-6 sm:p-8 shadow-2xl">
       <div class="text-center mb-6">
         <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-xs font-bold mb-3">
-          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> SHARED SERVER TCG DUEL ARENA · v4.4
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> SHARED SERVER TCG DUEL ARENA · v4.5
         </div>
         <h1 class="text-3xl sm:text-4xl font-black tracking-tight bg-gradient-to-r from-amber-300 via-yellow-100 to-amber-500 bg-clip-text text-transparent">
           DUEL CHRONICLE
@@ -281,7 +281,7 @@
       <div class="max-w-7xl mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-3">
           <span class="font-black text-lg tracking-tight bg-gradient-to-r from-amber-300 to-yellow-500 bg-clip-text text-transparent">
-            ⚔️ DUEL CHRONICLE <span class="text-[10px] font-bold text-amber-300/80 ml-1">v4.4</span>
+            ⚔️ DUEL CHRONICLE <span class="text-[10px] font-bold text-amber-300/80 ml-1">v4.5</span>
           </span>
           <span id="server-sync-badge" class="hidden sm:inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
             <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> 공용 서버 동기화 중
@@ -2168,6 +2168,7 @@
         lifestealOnBasic: !!st.lifestealOnBasic,
         fieldSkill: fSk,
         fieldSkillUsed: false,
+        hasEnteredField: false,
         cardOptions: normalizeOptions(st.cardOptions, {}),
         vfx: normalizeEntityVfx(st.vfx, st.attr),
         description: st.description || '',
@@ -2238,7 +2239,8 @@
         playerStunned: 0,
         synergyNames: syns.map(s => s.name),
         synergySkills: synSkills,
-        actedThisTurn: false
+        actedThisTurn: false,
+        swappedThisTurn: false
       };
     }
 
@@ -2281,7 +2283,8 @@
         playerStunned: 0,
         synergyNames: [],
         synergySkills: [],
-        actedThisTurn: false
+        actedThisTurn: false,
+        swappedThisTurn: false
       };
     }
 
@@ -2328,6 +2331,7 @@
           lifestealOnBasic: boss.lifestealOnBasic,
           fieldSkill: boss.fieldSkill,
           fieldSkillUsed: false,
+        hasEnteredField: false,
           cardOptions: boss.cardOptions,
           vfx: normalizeEntityVfx(boss.vfx, boss.attr),
           description: boss.description,
@@ -2813,9 +2817,9 @@
         battleState.log.unshift(`⚔️ [${unit.name}] 등장 효과! 공격력 +${opt.buffAtk} 증가!`);
       }
       if (opt.cleanseStatus) {
-        unit.statuses = {};
+        getAllAllyUnits(side).forEach(e => { e.unit.statuses = {}; });
         side.playerStunned = 0;
-        battleState.log.unshift(`✨ [${unit.name}] 등장 효과! 상태이상 해제!`);
+        battleState.log.unshift(`✨ [${unit.name}] 등장 효과! 아군 전체 상태이상 해제!`);
       }
 
       const fs = unit.fieldSkill;
@@ -2849,24 +2853,57 @@
       const side = battleState[myKey];
       const opp = battleState[myKey === 'p1' ? 'p2' : 'p1'];
       if (side.playerStunned > 0) {
-        showToast('💫 기절 상태입니다! 이번 턴에는 유닛과 마법을 사용할 수 없습니다.', 'error');
+        showToast('💫 기절 상태입니다! 이번 턴에는 유닛 소환 및 교체를 할 수 없습니다.', 'error');
         return;
       }
+      const incoming = side.handUnits[index];
+      if (!incoming || incoming.hp <= 0) return;
+
+      // Case A: Swap with existing active unit on field!
       if (side.activeUnit) {
-        showToast('필드에는 유닛 카드를 한 장만 배치할 수 있습니다!', 'error');
+        if (side.swappedThisTurn) {
+          showToast('교체는 한 턴에 1회만 가능합니다.', 'error');
+          return;
+        }
+        const cost = incoming.hasEnteredField ? 0 : Number(incoming.mana || 0);
+        if (side.mana < cost) {
+          showToast(`첫 출격 교체 마나가 부족합니다! (필요: ${cost})`, 'error');
+          return;
+        }
+        side.mana -= cost;
+        side.swappedThisTurn = true;
+        const outgoing = side.activeUnit;
+        // Outgoing unit keeps its current damaged HP & statuses, but its skill cooldown is immediately refreshed!
+        outgoing.skillCd = 0;
+        side.handUnits.splice(index, 1, outgoing);
+        incoming.hasEnteredField = true;
+        side.activeUnit = incoming;
+        playSFX('click');
+        battleState.log.unshift(
+          `🔄 [${side.id}] 유닛 교체! [${outgoing.name}](HP ${outgoing.hp}/${outgoing.maxHp}, 쿨타임 초기화) ⇄ [${incoming.name}]${cost > 0 ? ` (마나 -${cost})` : ' (무료 재출격)'}`
+        );
+
+        triggerUnitEntryEffects(side, opp, incoming, () => {
+          enforceDefeatCheck();
+          persistIfLivePvP();
+          renderApp();
+        });
         return;
       }
-      const unit = side.handUnits[index];
-      if (!unit) return;
-      if (side.mana < unit.mana) {
-        showToast(`마나가 부족합니다! (필요: ${unit.mana})`, 'error');
+
+      // Case B: Summon onto empty field
+      const cost = incoming.hasEnteredField ? 0 : Number(incoming.mana || 0);
+      if (side.mana < cost) {
+        showToast(`마나가 부족합니다! (필요: ${cost})`, 'error');
         return;
       }
-      side.mana -= unit.mana;
+      side.mana -= cost;
       side.handUnits.splice(index, 1);
-      side.activeUnit = unit;
+      incoming.hasEnteredField = true;
+      side.activeUnit = incoming;
       playSFX('click');
-      battleState.log.unshift(`🃏 [${side.id}] 유닛 [${unit.name}] 소환! (마나 -${unit.mana})`);
+      battleState.log.unshift(`🃏 [${side.id}] 유닛 [${incoming.name}] 소환!${cost > 0 ? ` (마나 -${cost})` : ' (재출격)'}`);
+      const unit = incoming;
 
       triggerUnitEntryEffects(side, opp, unit, () => {
         // Trigger pending Boss Field Skill immediately when player deploys their first unit!
@@ -2943,18 +2980,29 @@
         return;
       }
 
-      if (opt.shieldAmount > 0 && side.activeUnit) {
-        side.activeUnit.shield += opt.shieldAmount;
-        battleState.log.unshift(`🛡️ [${sp.name}] 아군 [${side.activeUnit.name}]에게 보호막 +${opt.shieldAmount} 부여!`);
+      const allyUnitsForSpell = getAllAllyUnits(side).map(e => e.unit);
+      if (opt.shieldAmount > 0 && allyUnitsForSpell.length > 0) {
+        if (sp.skillHealScope === 'all') {
+          allyUnitsForSpell.forEach(u => { u.shield += opt.shieldAmount; });
+          battleState.log.unshift(`🛡️ [${sp.name}] 아군 전체(${allyUnitsForSpell.length}장)에게 보호막 +${opt.shieldAmount} 부여!`);
+        } else if (side.activeUnit) {
+          side.activeUnit.shield += opt.shieldAmount;
+          battleState.log.unshift(`🛡️ [${sp.name}] 아군 [${side.activeUnit.name}]에게 보호막 +${opt.shieldAmount} 부여!`);
+        }
       }
-      if (opt.cleanseStatus && side.activeUnit) {
-        side.activeUnit.statuses = {};
+      if (opt.cleanseStatus && allyUnitsForSpell.length > 0) {
+        allyUnitsForSpell.forEach(u => { u.statuses = {}; });
         side.playerStunned = 0;
-        battleState.log.unshift(`✨ [${sp.name}] 아군 상태이상 완전 해제!`);
+        battleState.log.unshift(`✨ [${sp.name}] 아군 전체 상태이상 완전 해제!`);
       }
-      if (opt.buffAtk > 0 && side.activeUnit) {
-        side.activeUnit.atk += opt.buffAtk;
-        battleState.log.unshift(`⚔️ [${sp.name}] 아군 공격력 +${opt.buffAtk} 상승!`);
+      if (opt.buffAtk > 0 && allyUnitsForSpell.length > 0) {
+        if (sp.skillHealScope === 'all') {
+          allyUnitsForSpell.forEach(u => { u.atk += opt.buffAtk; });
+          battleState.log.unshift(`⚔️ [${sp.name}] 아군 전체 공격력 +${opt.buffAtk} 상승!`);
+        } else if (side.activeUnit) {
+          side.activeUnit.atk += opt.buffAtk;
+          battleState.log.unshift(`⚔️ [${sp.name}] 아군 [${side.activeUnit.name}] 공격력 +${opt.buffAtk} 상승!`);
+        }
       }
 
       if (sp.spellType === '공격') {
@@ -3140,6 +3188,7 @@
       const sideKey = side === battleState.p1 ? 'p1' : 'p2';
       side.mana += 1;
       side.actedThisTurn = false;
+      side.swappedThisTurn = false;
       battleState.log.unshift(`🔄 턴 ${battleState.turn} — [${side.id}]의 턴! (마나 +1 → 현재 ${side.mana})`);
 
       if (side.playerStunned > 0) {
@@ -3630,6 +3679,10 @@
                     </button>
                   `).join('')}
                 </div>
+                <button onclick="window.__openSwapModal()" ${isMyTurn && myU && me.handUnits.length > 0 && !me.swappedThisTurn && me.playerStunned <= 0 ? '' : 'disabled'}
+                  class="px-3.5 py-2 rounded-xl font-black text-xs transition ${isMyTurn && myU && me.handUnits.length > 0 && !me.swappedThisTurn && me.playerStunned <= 0 ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950' : 'bg-slate-800 text-slate-500 cursor-not-allowed'}">
+                  🔄 아군 교체
+                </button>
                 <button onclick="window.__endTurn()" ${isMyTurn ? '' : 'disabled'}
                   class="px-5 py-2 rounded-xl font-black text-xs transition ${isMyTurn ? 'bg-sky-500 hover:bg-sky-400 text-slate-950' : 'bg-slate-800 text-slate-500 cursor-not-allowed'}">
                   턴 종료 ▶
@@ -3651,19 +3704,24 @@
               </div>
 
               <div class="pt-2 border-t border-white/10">
-                <div class="text-[11px] font-bold text-slate-400 mb-2">✋ 나의 대기 패 (클릭하여 소환/발동)</div>
+                <div class="text-[11px] font-bold text-slate-400 mb-2">✋ 나의 대기 아군 &amp; 마법/함정 (유닛 클릭 시 ${me.activeUnit ? '필드 아군과 즉시 교체' : '필드에 소환'})</div>
                 <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
-                  ${me.handUnits.map((u, idx) => `
-                    <button onclick="window.__summonUnit(${idx})" ${isMyTurn && !me.activeUnit ? '' : 'disabled'}
-                      class="p-2 rounded-xl border text-left transition ${isMyTurn && !me.activeUnit ? 'bg-slate-900 hover:border-amber-400 border-slate-700' : 'bg-slate-950/60 border-slate-800 opacity-60'}">
+                  ${me.handUnits.map((u, idx) => {
+                    const canClick = isMyTurn && me.playerStunned <= 0 && (!me.activeUnit || !me.swappedThisTurn);
+                    const cost = u.hasEnteredField ? 0 : u.mana;
+                    const stIcons = Object.keys(u.statuses || {}).filter(k => STATUS_META[k] && u.statuses[k] > 0).map(k => STATUS_META[k].icon).join('');
+                    return `
+                    <button onclick="window.__summonUnit(${idx})" ${canClick ? '' : 'disabled'}
+                      class="p-2 rounded-xl border text-left transition ${canClick ? (me.activeUnit ? 'bg-emerald-950/35 hover:border-emerald-400 border-emerald-500/40' : 'bg-slate-900 hover:border-amber-400 border-slate-700') : 'bg-slate-950/60 border-slate-800 opacity-60'}">
                       <div class="flex justify-between text-[10px] font-bold mb-1">
-                        <span class="text-sky-300">💧${u.mana}</span>
-                        <span>${ATTR_META[u.attr]?.icon || ''}${u.fieldSkill?.enabled ? '🌋' : ''}</span>
+                        <span class="${cost===0 ? 'text-emerald-300' : 'text-sky-300'}">${cost===0 ? '🔄무료' : `💧${cost}`}</span>
+                        <span>${ATTR_META[u.attr]?.icon || ''}${u.fieldSkill?.enabled && !u.fieldSkillUsed ? '🌋' : ''}${stIcons}</span>
                       </div>
                       <div class="text-[11px] font-extrabold text-white truncate">${u.name}</div>
-                      <div class="text-[10px] text-slate-400 mt-0.5">⚔️${u.atk} ❤️${u.hp}/${u.maxHp}</div>
-                    </button>
-                  `).join('')}
+                      <div class="text-[10px] text-slate-400 mt-0.5">⚔️${u.atk} ❤️${u.hp}/${u.maxHp}${u.shield>0?` 🛡️${u.shield}`:''}</div>
+                      ${me.activeUnit && canClick ? `<div class="text-[9px] text-emerald-300 font-bold mt-0.5">클릭 시 교체</div>` : ''}
+                    </button>`;
+                  }).join('')}
                   ${me.handSpecials.map((sp, idx) => `
                     <button onclick="window.__playSpecial(${idx})" ${isMyTurn ? '' : 'disabled'}
                       class="p-2 rounded-xl border text-left transition ${isMyTurn ? 'bg-sky-950/50 hover:border-sky-300 border-sky-500/40' : 'bg-slate-950/60 border-slate-800 opacity-60'}">
@@ -4730,6 +4788,42 @@
       renderApp();
     };
     window.__summonUnit = summonUnitFromHand;
+    window.__openSwapModal = () => {
+      const myKey = getMyRoleKey();
+      if (!battleState || battleState.winner || battleState.activeTurn !== myKey) return;
+      const side = battleState[myKey];
+      if (!side.activeUnit || side.handUnits.length === 0) return;
+      if (side.swappedThisTurn) { showToast('교체는 한 턴에 1회만 가능합니다.', 'error'); return; }
+      playSFX('click');
+      openModal(`
+        <div class="p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-base font-black text-emerald-300">🔄 아군 유닛 교체</h3>
+              <p class="text-xs text-slate-300 mt-0.5">필드의 <b>${side.activeUnit.name}</b>(HP ${side.activeUnit.hp}/${side.activeUnit.maxHp})은 체력·상태를 유지한 채 대기 패로 돌아가며 <b>스킬 쿨타임이 즉시 초기화</b>됩니다.</p>
+            </div>
+            <button onclick="window.__closeModal()" class="p-1.5 rounded-lg bg-slate-800 text-xs">✕</button>
+          </div>
+          <div class="grid sm:grid-cols-2 gap-2.5 max-h-72 overflow-y-auto">
+            ${side.handUnits.map((u, idx) => {
+              const cost = u.hasEnteredField ? 0 : u.mana;
+              const stBadges = Object.keys(u.statuses || {}).filter(k => STATUS_META[k] && u.statuses[k] > 0).map(k => `${STATUS_META[k].icon}${k}`).join(' ');
+              return `
+                <button onclick="window.__closeModal(); window.__summonUnit(${idx});"
+                  class="p-3 rounded-xl bg-slate-900 hover:bg-emerald-500/15 border border-slate-700 hover:border-emerald-400 text-left flex items-center gap-2.5 transition">
+                  <img src="${u.img || ART.fire}" alt="${u.name}" class="w-12 h-12 rounded-lg object-cover shrink-0" />
+                  <div class="flex-1 min-w-0 text-xs">
+                    <div class="font-black text-white truncate">${u.name}</div>
+                    <div class="text-[11px] text-emerald-300 font-bold">HP ${u.hp}/${u.maxHp} · ⚔️${u.atk} ${u.shield>0?`🛡️${u.shield}`:''}</div>
+                    <div class="text-[10px] text-slate-400">${cost===0 ? '🔄 무료 재출격' : `💧 첫 소환 마나 ${cost}`} ${stBadges ? `· ${stBadges}` : ''}</div>
+                  </div>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `);
+    };
     window.__playSpecial = playSpecialFromHand;
     window.__battleAction = executeUnitAction;
     window.__endTurn = endMyTurn;
