@@ -226,7 +226,7 @@
     <div class="w-full max-w-lg bg-[#121629]/95 border border-amber-400/30 rounded-2xl p-6 sm:p-8 shadow-2xl">
       <div class="text-center mb-6">
         <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-xs font-bold mb-3">
-          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> SHARED SERVER TCG DUEL ARENA · v4.3
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> SHARED SERVER TCG DUEL ARENA · v4.4
         </div>
         <h1 class="text-3xl sm:text-4xl font-black tracking-tight bg-gradient-to-r from-amber-300 via-yellow-100 to-amber-500 bg-clip-text text-transparent">
           DUEL CHRONICLE
@@ -281,7 +281,7 @@
       <div class="max-w-7xl mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-3">
           <span class="font-black text-lg tracking-tight bg-gradient-to-r from-amber-300 to-yellow-500 bg-clip-text text-transparent">
-            ⚔️ DUEL CHRONICLE <span class="text-[10px] font-bold text-amber-300/80 ml-1">v4.3</span>
+            ⚔️ DUEL CHRONICLE <span class="text-[10px] font-bold text-amber-300/80 ml-1">v4.4</span>
           </span>
           <span id="server-sync-badge" class="hidden sm:inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
             <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> 공용 서버 동기화 중
@@ -3202,10 +3202,52 @@
       afterCallback();
     }
 
+    function canSummonCheapestUnit(side) {
+      if (!side || side.activeUnit || side.playerStunned > 0) return false;
+      const aliveHand = (side.handUnits || []).filter(u => u && u.hp > 0);
+      if (aliveHand.length === 0) return false;
+      const minMana = Math.min(...aliveHand.map(u => Number(u.mana || 0)));
+      return side.mana >= minMana;
+    }
+
+    function openForfeitTurnWarningModal() {
+      const myKey = getMyRoleKey();
+      const side = battleState[myKey];
+      const aliveHand = (side.handUnits || []).filter(u => u && u.hp > 0);
+      const minMana = Math.min(...aliveHand.map(u => Number(u.mana || 0)));
+      playSFX('fail');
+      openModal(`
+        <div class="p-6 space-y-4">
+          <div class="flex items-start gap-3">
+            <div class="w-10 h-10 rounded-xl bg-rose-500/20 border border-rose-500/40 flex items-center justify-center text-xl shrink-0">⚠️</div>
+            <div>
+              <h3 class="text-base font-black text-rose-300">유닛 미소환 턴 스킵 경고 (항복 처리)</h3>
+              <p class="text-xs text-slate-300 mt-1.5 leading-relaxed">
+                현재 보유 마나(<b class="text-sky-300">💧${side.mana}</b>)로 최소 마나 유닛(<b class="text-amber-300">💧${minMana}</b>)을 필드에 소환할 수 있습니다.<br/>
+                유닛을 배치하지 않고 그대로 턴을 넘기면 <b class="text-rose-300">항복 처리되어 즉시 패배</b>하게 됩니다.
+              </p>
+            </div>
+          </div>
+          <div class="flex justify-end gap-2 pt-2 border-t border-slate-800">
+            <button onclick="window.__closeModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold">
+              취소 (유닛 소환하기)
+            </button>
+            <button onclick="window.__confirmForfeitBySkip()" class="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black">
+              항복하고 즉시 패배
+            </button>
+          </div>
+        </div>
+      `);
+    }
+
     function endMyTurn() {
       const myKey = getMyRoleKey();
       if (!battleState || battleState.winner || battleState.activeTurn !== myKey) return;
       if (enforceDefeatCheck()) { renderApp(); return; }
+      if (canSummonCheapestUnit(battleState[myKey])) {
+        openForfeitTurnWarningModal();
+        return;
+      }
       processEndOfTurn(battleState[myKey]);
       const nextKey = myKey === 'p1' ? 'p2' : 'p1';
       battleState.activeTurn = nextKey;
@@ -4691,6 +4733,16 @@
     window.__playSpecial = playSpecialFromHand;
     window.__battleAction = executeUnitAction;
     window.__endTurn = endMyTurn;
+    window.__confirmForfeitBySkip = () => {
+      closeModal();
+      const myKey = getMyRoleKey();
+      if (!battleState || battleState.winner) return;
+      const oppKey = myKey === 'p1' ? 'p2' : 'p1';
+      battleState.winner = oppKey;
+      battleState.log.unshift(`🏳️ [${battleState[myKey].id}] 소환 가능한 유닛을 배치하지 않고 턴을 스킵하여 항복(즉시 패배) 처리되었습니다!`);
+      finishBattleRewards(oppKey);
+      renderApp();
+    };
 
     // Admin handlers
     window.__verifyAdmin = () => {
