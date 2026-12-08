@@ -226,7 +226,7 @@
     <div class="w-full max-w-lg bg-[#121629]/95 border border-amber-400/30 rounded-2xl p-6 sm:p-8 shadow-2xl">
       <div class="text-center mb-6">
         <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-xs font-bold mb-3">
-          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> SHARED SERVER TCG DUEL ARENA · v4.5
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> SHARED SERVER TCG DUEL ARENA · v4.6
         </div>
         <h1 class="text-3xl sm:text-4xl font-black tracking-tight bg-gradient-to-r from-amber-300 via-yellow-100 to-amber-500 bg-clip-text text-transparent">
           DUEL CHRONICLE
@@ -281,7 +281,7 @@
       <div class="max-w-7xl mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-3">
           <span class="font-black text-lg tracking-tight bg-gradient-to-r from-amber-300 to-yellow-500 bg-clip-text text-transparent">
-            ⚔️ DUEL CHRONICLE <span class="text-[10px] font-bold text-amber-300/80 ml-1">v4.5</span>
+            ⚔️ DUEL CHRONICLE <span class="text-[10px] font-bold text-amber-300/80 ml-1">v4.6</span>
           </span>
           <span id="server-sync-badge" class="hidden sm:inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
             <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> 공용 서버 동기화 중
@@ -980,8 +980,13 @@
               }
             }
           } else if (isInitial) {
-            // Seed empty remote server with default initial state
-            saveServer(false);
+            // Server restarted empty: auto-restore from our browser's saved localStorage state!
+            const localSaved = loadServer();
+            if (localSaved && localSaved.cards) {
+              SERVER = localSaved;
+              saveServer(false, 'all');
+              showToast('서버 재시작 감지: 브라우저에 저장된 기존 데이터를 서버로 자동 복원했습니다!', 'success');
+            }
           }
         }
       } catch (e) {
@@ -4708,8 +4713,12 @@
               <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 space-y-2.5">
                 <h4 class="font-black text-emerald-300">💾 서버 데이터 백업 / 불러오기</h4>
                 <div class="flex flex-wrap gap-2">
-                  <button onclick="window.__admExport()" class="px-3 py-1.5 rounded-lg bg-emerald-500/25 hover:bg-emerald-500/40 text-emerald-200 font-bold">📤 JSON 복사</button>
-                  <button onclick="window.__admImportPrompt()" class="px-3 py-1.5 rounded-lg bg-sky-500/25 hover:bg-sky-500/40 text-sky-200 font-bold">📥 JSON 붙여넣기 복원</button>
+                  <button onclick="window.__admDownloadBackup()" class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black">💾 백업 파일(.json) 저장</button>
+                  <label class="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-black cursor-pointer">
+                    📂 백업 파일 불러오기 <input type="file" accept=".json,application/json" class="hidden" onchange="window.__admUploadBackup(this)" />
+                  </label>
+                  <button onclick="window.__admExport()" class="px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-200 font-bold">📤 JSON 복사</button>
+                  <button onclick="window.__admImportPrompt()" class="px-3 py-1.5 rounded-lg bg-sky-500/20 text-sky-200 font-bold">📥 붙여넣기 복원</button>
                   <button onclick="window.__admReset()" class="px-3 py-1.5 rounded-lg ${admPendingReset ? 'bg-rose-600 text-white animate-pulse' : 'bg-rose-600/25 text-rose-200'} font-bold">
                     ${admPendingReset ? '⚠️ 한 번 더 클릭 시 완전 초기화' : '⚠️ 서버 초기화'}
                   </button>
@@ -5295,6 +5304,43 @@
       SERVER.remoteServerUrl = document.getElementById('adm-remote-url').value.trim();
       saveServer();
       showToast('원격 서버 URL 저장 완료!', 'success');
+    };
+    window.__admDownloadBackup = () => {
+      try {
+        const blob = new Blob([JSON.stringify(SERVER, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'duel_chronicle_backup_' + new Date().toISOString().slice(0, 10) + '.json';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('서버 백업 파일(.json)이 다운로드되었습니다!', 'success');
+      } catch (e) {
+        window.__admExport();
+      }
+    };
+    window.__admUploadBackup = (input) => {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (!parsed.cards || !parsed.settings) throw new Error('invalid');
+          SERVER = parsed;
+          ensureServerStructures();
+          saveServer(true, 'all');
+          playSFX('win');
+          showToast('백업 파일에서 서버 전체 데이터가 복원되었습니다!', 'success');
+          openAdminRoomModal();
+          renderApp();
+        } catch (err) {
+          showToast('올바른 백업 JSON 파일이 아닙니다.', 'error');
+        }
+      };
+      reader.readAsText(file);
     };
     window.__admExport = () => {
       const txt = JSON.stringify(SERVER);
