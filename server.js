@@ -6,22 +6,54 @@ const path = require('path');
 const app = express();
 const PORT = process.env.PORT || 3000;
 const DATA_FILE = path.join(__dirname, 'server_state.json');
+const FIREBASE_DB_URL = (process.env.FIREBASE_DB_URL || '').trim().replace(/\/$/, '');
 
 app.use(cors());
 app.use(express.json({ limit: '25mb' }));
-app.use((req, res, next) => { res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate'); next(); });
+app.use((req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  next();
+});
 app.use(express.static(path.join(__dirname, 'public')));
 
 let sharedState = null;
+let dbLoaded = false;
+
 if (fs.existsSync(DATA_FILE)) {
   try { sharedState = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); } catch (e) {}
+}
+
+async function loadFromFirebaseIfConfigured() {
+  if (!FIREBASE_DB_URL || dbLoaded) return;
+  dbLoaded = true;
+  try {
+    const res = await fetch(`${FIREBASE_DB_URL}/duel_chronicle_state.json`);
+    if (res.ok) {
+      const data = await res.json();
+      if (data && data.cards) {
+        sharedState = data;
+        try { fs.writeFileSync(DATA_FILE, JSON.stringify(sharedState, null, 2)); } catch (e) {}
+        console.log('Loaded persistent server state from Firebase Realtime DB.');
+      }
+    }
+  } catch (e) {
+    console.error('Firebase load warning:', e.message);
+  }
+}
+
+function saveToFirebaseIfConfigured(stateObj) {
+  if (!FIREBASE_DB_URL || !stateObj) return;
+  fetch(`${FIREBASE_DB_URL}/duel_chronicle_state.json`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(stateObj)
+  }).catch((e) => console.error('Firebase save warning:', e.message));
 }
 
 function mergeServerState(current, incoming, actorId) {
   if (!current || !current.cards) return incoming;
   const merged = { ...current };
 
-  // 1. Merge players by latest updatedAt (so Friend A & Friend B never overwrite each other)
   const mergedPlayers = { ...(current.players || {}) };
   const incPlayers = incoming.players || {};
   for (const pid of Object.keys(incPlayers)) {
@@ -33,7 +65,6 @@ function mergeServerState(current, incoming, actorId) {
   }
   merged.players = mergedPlayers;
 
-  // 2. Always accept newer admin config (cards, settings, synergies, bosses, quests, password)
   const curAdmTs = (current.meta && current.meta.adminUpdatedAt) || current.updatedAt || 0;
   const incAdmTs = (incoming.meta && incoming.meta.adminUpdatedAt) || incoming.updatedAt || 0;
   if (incAdmTs >= curAdmTs) {
@@ -49,7 +80,6 @@ function mergeServerState(current, incoming, actorId) {
     if (incoming.vfxLibrary) merged.vfxLibrary = incoming.vfxLibrary;
   }
 
-  // 3. Accept newer market listings and PvP rooms
   const curMktTs = (current.meta && current.meta.marketUpdatedAt) || current.updatedAt || 0;
   const incMktTs = (incoming.meta && incoming.meta.marketUpdatedAt) || incoming.updatedAt || 0;
   if (incMktTs >= curMktTs) {
@@ -71,22 +101,24 @@ function mergeServerState(current, incoming, actorId) {
   return merged;
 }
 
-app.get('/api/state', (req, res) => {
-  res.json({ ok: true, state: sharedState });
+app.get('/api/state', async (req, res) => {
+  await loadFromFirebaseIfConfigured();
+  res.json({ ok: true, state: sharedState, persistentDb: Boolean(FIREBASE_DB_URL) });
 });
 
-app.post('/api/state', (req, res) => {
+app.post('/api/state', async (req, res) => {
+  await loadFromFirebaseIfConfigured();
   const payload = req.body && req.body.state ? req.body.state : req.body;
   const actorId = req.body && req.body.actorId ? req.body.actorId : null;
   if (payload && payload.cards) {
     sharedState = mergeServerState(sharedState, payload, actorId);
-    try {
-      fs.writeFileSync(DATA_FILE, JSON.stringify(sharedState, null, 2));
-    } catch (e) {}
+    try { fs.writeFileSync(DATA_FILE, JSON.stringify(sharedState, null, 2)); } catch (e) {}
+    saveToFirebaseIfConfigured(sharedState);
   }
   res.json({ ok: true, updatedAt: sharedState ? sharedState.updatedAt : Date.now(), state: sharedState });
 });
 
-app.listen(PORT, () => {
-  console.log(`DUEL CHRONICLE ONLINE shared server running on port ${PORT}`);
+app.listen(PORT, async () => {
+  await loadFromFirebaseIfConfigured();
+  console.log(`DUEL CHRONICLE ONLINE v4.6 server running on port ${PORT} (Persistent DB: ${Boolean(FIREBASE_DB_URL)})`);
 });
