@@ -9,6 +9,7 @@ const DATA_FILE = path.join(__dirname, 'server_state.json');
 
 app.use(cors());
 app.use(express.json({ limit: '25mb' }));
+app.use((req, res, next) => { res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate'); next(); });
 app.use(express.static(path.join(__dirname, 'public')));
 
 let sharedState = null;
@@ -45,6 +46,7 @@ function mergeServerState(current, incoming, actorId) {
     merged.quests = incoming.quests;
     if (incoming.aiDifficulties) merged.aiDifficulties = incoming.aiDifficulties;
     if (incoming.elementEffects) merged.elementEffects = incoming.elementEffects;
+    if (incoming.vfxLibrary) merged.vfxLibrary = incoming.vfxLibrary;
   }
 
   // 3. Accept newer market listings and PvP rooms
