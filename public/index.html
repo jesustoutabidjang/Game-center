@@ -226,7 +226,7 @@
     <div class="w-full max-w-lg bg-[#121629]/95 border border-amber-400/30 rounded-2xl p-6 sm:p-8 shadow-2xl">
       <div class="text-center mb-6">
         <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-xs font-bold mb-3">
-          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> SHARED SERVER TCG DUEL ARENA · v4.6
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> SHARED SERVER TCG DUEL ARENA · v4.7
         </div>
         <h1 class="text-3xl sm:text-4xl font-black tracking-tight bg-gradient-to-r from-amber-300 via-yellow-100 to-amber-500 bg-clip-text text-transparent">
           DUEL CHRONICLE
@@ -281,7 +281,7 @@
       <div class="max-w-7xl mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-3">
           <span class="font-black text-lg tracking-tight bg-gradient-to-r from-amber-300 to-yellow-500 bg-clip-text text-transparent">
-            ⚔️ DUEL CHRONICLE <span class="text-[10px] font-bold text-amber-300/80 ml-1">v4.6</span>
+            ⚔️ DUEL CHRONICLE <span class="text-[10px] font-bold text-amber-300/80 ml-1">v4.7</span>
           </span>
           <span id="server-sync-badge" class="hidden sm:inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
             <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> 공용 서버 동기화 중
@@ -603,9 +603,69 @@
       };
     }
 
+    function normalizePlayer(p, pid) {
+      if (!p || typeof p !== 'object') return null;
+      return {
+        ...p,
+        id: p.id || pid,
+        coins: Number(p.coins || 0),
+        inventory: Array.isArray(p.inventory) ? p.inventory.filter(Boolean) : [],
+        ownedCardIds: Array.isArray(p.ownedCardIds) ? p.ownedCardIds : [],
+        deckUnits: Array.isArray(p.deckUnits) ? p.deckUnits : [],
+        deckSpecials: Array.isArray(p.deckSpecials) ? p.deckSpecials : [],
+        stats: {
+          battle_win: 0, ai_win: 0, pvp_win: 0, gacha_pull: 0,
+          enhance_try: 0, enhance_success: 0, boss_clear: 0, market_trade: 0,
+          ...(p.stats || {})
+        },
+        claimedQuests: Array.isArray(p.claimedQuests) ? p.claimedQuests : [],
+        clearedBosses: Array.isArray(p.clearedBosses) ? p.clearedBosses : [],
+      };
+    }
+
+    function normalizeBattleSide(s) {
+      if (!s || typeof s !== 'object') return s;
+      s.handUnits = Array.isArray(s.handUnits) ? s.handUnits : [];
+      s.handSpecials = Array.isArray(s.handSpecials) ? s.handSpecials : [];
+      s.synergyNames = Array.isArray(s.synergyNames) ? s.synergyNames : [];
+      s.synergySkills = Array.isArray(s.synergySkills) ? s.synergySkills : [];
+      if (s.activeUnit && !s.activeUnit.statuses) s.activeUnit.statuses = {};
+      s.handUnits.forEach(u => { if (u && !u.statuses) u.statuses = {}; });
+      return s;
+    }
+
     function ensureServerStructures() {
+      // Restore any empty arrays/objects stripped by Firebase Realtime Database!
+      if (!Array.isArray(SERVER.cards)) SERVER.cards = [];
+      if (!Array.isArray(SERVER.synergies)) SERVER.synergies = [];
+      SERVER.synergies.forEach(syn => {
+        if (syn && !Array.isArray(syn.requiredCardIds)) syn.requiredCardIds = [];
+      });
+      if (!Array.isArray(SERVER.bosses)) SERVER.bosses = [];
+      if (!Array.isArray(SERVER.quests)) SERVER.quests = [];
+      if (!Array.isArray(SERVER.marketListings)) SERVER.marketListings = [];
+      if (!SERVER.players || typeof SERVER.players !== 'object') SERVER.players = {};
+      Object.keys(SERVER.players).forEach(pid => {
+        SERVER.players[pid] = normalizePlayer(SERVER.players[pid], pid);
+      });
+      if (!SERVER.pvpRooms || typeof SERVER.pvpRooms !== 'object') SERVER.pvpRooms = {};
+      Object.keys(SERVER.pvpRooms).forEach(rid => {
+        const rm = SERVER.pvpRooms[rid];
+        if (rm) {
+          if (!Array.isArray(rm.log)) rm.log = [];
+          if (rm.p1) normalizeBattleSide(rm.p1);
+          if (rm.p2) normalizeBattleSide(rm.p2);
+        }
+      });
       if (!SERVER.aiDifficulties || !Array.isArray(SERVER.aiDifficulties) || SERVER.aiDifficulties.length === 0) {
         SERVER.aiDifficulties = getDefaultAIDifficulties();
+      } else {
+        SERVER.aiDifficulties.forEach(d => {
+          if (d) {
+            if (!Array.isArray(d.unitCardIds)) d.unitCardIds = [];
+            if (!Array.isArray(d.specialCardIds)) d.specialCardIds = [];
+          }
+        });
       }
       if (!SERVER.elementEffects || typeof SERVER.elementEffects !== 'object') {
         SERVER.elementEffects = getDefaultElementEffects();
@@ -969,6 +1029,7 @@
             const incomingTs = Number(data.state.updatedAt || 0);
             if (isInitial || incomingTs > lastServerVersionTs) {
               SERVER = data.state;
+              ensureServerStructures();
               lastServerVersionTs = incomingTs;
               try { localStorage.setItem(STORAGE_KEY, JSON.stringify(SERVER)); } catch (e) {}
               syncLivePvPFromServer();
@@ -1032,6 +1093,7 @@
             remoteSyncEnabled = true;
             updateSyncBadge(true);
             SERVER = data.state;
+            ensureServerStructures();
             lastServerVersionTs = Number(data.state.updatedAt || now);
             try { localStorage.setItem(STORAGE_KEY, JSON.stringify(SERVER)); } catch (e) {}
           }
@@ -1058,8 +1120,9 @@
     }
 
     function getPlayer() {
-      if (!currentPlayerId) return null;
-      return SERVER.players[currentPlayerId] || null;
+      if (!currentPlayerId || !SERVER.players || !SERVER.players[currentPlayerId]) return null;
+      SERVER.players[currentPlayerId] = normalizePlayer(SERVER.players[currentPlayerId], currentPlayerId);
+      return SERVER.players[currentPlayerId];
     }
 
     function createNewPlayer(id) {
@@ -4679,8 +4742,8 @@
                 ${players.map(p => `
                   <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800 flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <div class="font-black text-white">${p.id} <span class="text-amber-300 ml-1.5">🪙 ${p.coins.toLocaleString()}</span></div>
-                      <div class="text-[10px] text-slate-400">보유 카드 ${p.inventory.length}장 · 승리 ${p.stats.battle_win||0}회 · 보스 클리어 ${p.clearedBosses.length}단계</div>
+                      <div class="font-black text-white">${p.id} <span class="text-amber-300 ml-1.5">🪙 ${Number(p.coins||0).toLocaleString()}</span></div>
+                      <div class="text-[10px] text-slate-400">보유 카드 ${(p.inventory||[]).length}장 · 승리 ${(p.stats&&p.stats.battle_win)||0}회 · 보스 클리어 ${(p.clearedBosses||[]).length}단계</div>
                     </div>
                     <div class="flex flex-wrap gap-1.5">
                       <button onclick="window.__admGiveCoins('${p.id}', 1000)" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 font-bold">+1,000코인</button>
