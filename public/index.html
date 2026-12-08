@@ -113,6 +113,76 @@
       box-shadow: 0 0 30px rgba(245,197,66,0.45);
       transition: transform 2.2s cubic-bezier(0.17, 0.67, 0.12, 0.99);
     }
+
+    /* Elemental VFX & Screen Shake */
+    @keyframes screenShakeLight {
+      0%, 100% { transform: translate(0, 0); }
+      20% { transform: translate(-5px, 3px); }
+      40% { transform: translate(5px, -3px); }
+      60% { transform: translate(-4px, -2px); }
+      80% { transform: translate(4px, 2px); }
+    }
+    @keyframes screenShakeHeavy {
+      0%, 100% { transform: translate(0, 0) rotate(0deg); }
+      15% { transform: translate(-10px, 6px) rotate(-0.6deg); }
+      30% { transform: translate(10px, -6px) rotate(0.6deg); }
+      45% { transform: translate(-8px, -4px) rotate(-0.4deg); }
+      60% { transform: translate(8px, 5px) rotate(0.4deg); }
+      75% { transform: translate(-5px, 3px) rotate(0deg); }
+    }
+    .shake-light { animation: screenShakeLight 0.42s ease; }
+    .shake-heavy { animation: screenShakeHeavy 0.55s ease; }
+
+    @keyframes vfxExplode {
+      0%   { transform: scale(0.2); opacity: 1; }
+      60%  { transform: scale(1.35); opacity: 0.92; }
+      100% { transform: scale(1.8); opacity: 0; }
+    }
+    @keyframes vfxSlash {
+      0%   { transform: translate(-60%, -60%) rotate(-35deg) scaleX(0.2); opacity: 1; }
+      50%  { transform: translate(0%, 0%) rotate(-35deg) scaleX(1.35); opacity: 1; }
+      100% { transform: translate(55%, 55%) rotate(-35deg) scaleX(0.4); opacity: 0; }
+    }
+    @keyframes vfxBeam {
+      0%   { transform: scaleY(0) scaleX(0.5); opacity: 0.95; }
+      40%  { transform: scaleY(1) scaleX(1.25); opacity: 1; }
+      100% { transform: scaleY(1) scaleX(0.1); opacity: 0; }
+    }
+    @keyframes vfxVortex {
+      0%   { transform: scale(0.3) rotate(0deg); opacity: 1; }
+      60%  { transform: scale(1.25) rotate(240deg); opacity: 0.9; }
+      100% { transform: scale(1.6) rotate(420deg); opacity: 0; }
+    }
+    @keyframes vfxShockwave {
+      0%   { transform: scale(0.15); opacity: 1; border-width: 10px; }
+      100% { transform: scale(2.1); opacity: 0; border-width: 1px; }
+    }
+    @keyframes vfxMeteor {
+      0%   { transform: translate(90px, -110px) scale(0.6); opacity: 1; }
+      65%  { transform: translate(0px, 0px) scale(1.35); opacity: 1; }
+      100% { transform: translate(-10px, 10px) scale(1.9); opacity: 0; }
+    }
+    @keyframes floatPop {
+      0%   { transform: translate(-50%, 10px) scale(0.7); opacity: 0; }
+      20%  { transform: translate(-50%, -14px) scale(1.15); opacity: 1; }
+      80%  { transform: translate(-50%, -36px) scale(1); opacity: 1; }
+      100% { transform: translate(-50%, -56px) scale(0.9); opacity: 0; }
+    }
+    .vfx-particle {
+      position: absolute;
+      pointer-events: none;
+      animation: vfxExplode 0.65s ease-out forwards;
+    }
+    .vfx-float-text {
+      position: absolute;
+      left: 50%;
+      top: 42%;
+      z-index: 60;
+      pointer-events: none;
+      font-weight: 900;
+      text-shadow: 0 3px 12px rgba(0,0,0,0.9);
+      animation: floatPop 1.05s ease-out forwards;
+    }
   </style>
 </head>
 <body class="text-slate-100 selection:bg-amber-500/30">
@@ -228,6 +298,7 @@
   <!-- ==================== MODALS & TOASTS ==================== -->
   <div id="modal-root" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-5 overflow-y-auto"></div>
   <div id="toast-root" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+  <div id="vfx-overlay-root" class="fixed inset-0 z-40 pointer-events-none overflow-hidden flex items-center justify-center"></div>
 
   <script>
   (() => {
@@ -445,9 +516,37 @@
       ];
     }
 
+    const VFX_STYLES = [
+      { id: 'explosion', label: '💥 화염/에너지 폭발' },
+      { id: 'slash',     label: '⚔️ 크로스 참격' },
+      { id: 'beam',      label: '⚡ 천공 빛기둥 빔' },
+      { id: 'vortex',    label: '🌪️ 원소 폭풍 소용돌이' },
+      { id: 'shockwave', label: '💫 충격파 파동' },
+      { id: 'meteor',    label: '☄️ 유성 강타' }
+    ];
+
+    function getDefaultElementEffects() {
+      return {
+        '불':   { style: 'explosion', color: '#ef4444', color2: '#f59e0b', icon: '🔥', shake: 'heavy', duration: 750, label: '인페르노 폭발' },
+        '물':   { style: 'slash',     color: '#38bdf8', color2: '#06b6d4', icon: '💧', shake: 'light', duration: 700, label: '해일 수류 참격' },
+        '풀':   { style: 'vortex',    color: '#22c55e', color2: '#84cc16', icon: '🌿', shake: 'light', duration: 750, label: '에메랄드 덩굴 폭풍' },
+        '노말': { style: 'shockwave', color: '#e2e8f0', color2: '#94a3b8', icon: '💥', shake: 'light', duration: 600, label: '강철 충격파' },
+        '빛':   { style: 'beam',      color: '#fbbf24', color2: '#fef08a', icon: '✨', shake: 'heavy', duration: 800, label: '성광 심판 기둥' },
+        '어둠': { style: 'meteor',    color: '#a855f7', color2: '#ec4899', icon: '🌑', shake: 'heavy', duration: 800, label: '공허 암흑 강타' }
+      };
+    }
+
     function ensureServerStructures() {
       if (!SERVER.aiDifficulties || !Array.isArray(SERVER.aiDifficulties) || SERVER.aiDifficulties.length === 0) {
         SERVER.aiDifficulties = getDefaultAIDifficulties();
+      }
+      if (!SERVER.elementEffects || typeof SERVER.elementEffects !== 'object') {
+        SERVER.elementEffects = getDefaultElementEffects();
+      } else {
+        const def = getDefaultElementEffects();
+        ATTRIBUTES.forEach(a => {
+          if (!SERVER.elementEffects[a]) SERVER.elementEffects[a] = def[a];
+        });
       }
     }
 
@@ -685,6 +784,7 @@
           }
         ],
         aiDifficulties: getDefaultAIDifficulties(),
+        elementEffects: getDefaultElementEffects(),
         quests: [
           { id: 'q_daily_battle', category: '일일 퀘스트', title: '배틀 승리 1회 달성', metric: 'battle_win', target: 1, rewardCoins: 150 },
           { id: 'q_daily_gacha',  category: '일일 퀘스트', title: '카드 뽑기 5회 진행', metric: 'gacha_pull', target: 5, rewardCoins: 300 },
@@ -919,6 +1019,80 @@
         syn.requiredCardIds && syn.requiredCardIds.length > 0 &&
         syn.requiredCardIds.every(reqId => equippedIds.includes(reqId))
       );
+    }
+
+    // ==================== 5.5. ELEMENTAL VFX & SCREEN SHAKE ENGINE ====================
+    function triggerScreenShake(intensity = 'light') {
+      if (intensity === 'none') return;
+      const target = document.getElementById('app-shell') || document.body;
+      target.classList.remove('shake-light', 'shake-heavy');
+      void target.offsetWidth;
+      target.classList.add(intensity === 'heavy' ? 'shake-heavy' : 'shake-light');
+      setTimeout(() => target.classList.remove('shake-light', 'shake-heavy'), 600);
+    }
+
+    function playElementalVFX(attr, customText = '', overrideCfg = null) {
+      ensureServerStructures();
+      const cfg = overrideCfg || SERVER.elementEffects[attr] || getDefaultElementEffects()['노말'];
+      const root = document.getElementById('vfx-overlay-root');
+      if (!root) return;
+
+      triggerScreenShake(cfg.shake || 'light');
+
+      const dur = Math.max(350, Math.min(2000, Number(cfg.duration || 750)));
+      const c1 = cfg.color || '#fbbf24';
+      const c2 = cfg.color2 || '#f43f5e';
+      const icon = cfg.icon || '✨';
+      const style = cfg.style || 'explosion';
+
+      const layer = document.createElement('div');
+      layer.className = 'fixed inset-0 pointer-events-none flex items-center justify-center z-50';
+
+      let coreHtml = '';
+      if (style === 'explosion') {
+        coreHtml = `
+          <div style="width:240px;height:240px;border-radius:50%;background:radial-gradient(circle, ${c2} 0%, ${c1} 55%, transparent 75%);box-shadow:0 0 70px ${c1};animation:vfxExplode ${dur}ms ease-out forwards;" class="flex items-center justify-center text-6xl">${icon}</div>
+        `;
+      } else if (style === 'slash') {
+        coreHtml = `
+          <div style="width:340px;height:36px;border-radius:999px;background:linear-gradient(90deg, transparent, ${c2}, #ffffff, ${c1}, transparent);box-shadow:0 0 40px ${c1};animation:vfxSlash ${dur}ms ease-out forwards;"></div>
+          <div style="position:absolute;font-size:52px;animation:vfxExplode ${dur}ms ease-out forwards;">${icon}</div>
+        `;
+      } else if (style === 'beam') {
+        coreHtml = `
+          <div style="width:120px;height:100vh;background:linear-gradient(90deg, transparent, ${c1}, #ffffff, ${c2}, transparent);box-shadow:0 0 65px ${c1};animation:vfxBeam ${dur}ms ease-out forwards;"></div>
+          <div style="position:absolute;font-size:58px;animation:vfxExplode ${dur}ms ease-out forwards;">${icon}</div>
+        `;
+      } else if (style === 'vortex') {
+        coreHtml = `
+          <div style="width:240px;height:240px;border-radius:50%;border:10px dashed ${c1};box-shadow:inset 0 0 45px ${c2}, 0 0 50px ${c1};animation:vfxVortex ${dur}ms ease-out forwards;" class="flex items-center justify-center text-6xl">${icon}</div>
+        `;
+      } else if (style === 'shockwave') {
+        coreHtml = `
+          <div style="width:200px;height:200px;border-radius:50%;border:8px solid ${c1};box-shadow:0 0 40px ${c2};animation:vfxShockwave ${dur}ms ease-out forwards;" class="flex items-center justify-center text-5xl">${icon}</div>
+        `;
+      } else if (style === 'meteor') {
+        coreHtml = `
+          <div style="width:200px;height:200px;border-radius:50%;background:radial-gradient(circle, #ffffff 0%, ${c2} 35%, ${c1} 70%, transparent 80%);box-shadow:0 0 80px ${c1};animation:vfxMeteor ${dur}ms ease-out forwards;" class="flex items-center justify-center text-6xl">${icon}</div>
+        `;
+      }
+
+      // Sparks
+      let sparks = '';
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2;
+        const dx = Math.round(Math.cos(ang) * 110);
+        const dy = Math.round(Math.sin(ang) * 90);
+        sparks += `<div style="position:absolute;transform:translate(${dx}px,${dy}px);font-size:22px;filter:drop-shadow(0 0 8px ${c1});animation:vfxExplode ${dur}ms ease-out forwards;">${icon}</div>`;
+      }
+
+      const banner = customText
+        ? `<div class="vfx-float-text text-xl sm:text-2xl px-4 py-1.5 rounded-full bg-black/75 border" style="color:${c2};border-color:${c1};">${customText}</div>`
+        : '';
+
+      layer.innerHTML = coreHtml + sparks + banner;
+      root.appendChild(layer);
+      setTimeout(() => layer.remove(), dur + 320);
     }
 
     // ==================== 6. UI HELPERS (TOAST, MODAL, CARD HTML) ====================
@@ -2121,7 +2295,12 @@
       };
 
       if (enemySide.activeUnit) {
-        triggerUnitEntryEffects(enemySide, mySide, enemySide.activeUnit, null);
+        if (mode === 'BOSS') {
+          // Apply passive entry options immediately, but HOLD Boss Field Skill until player summons their first unit!
+          triggerUnitEntryEffects(enemySide, mySide, enemySide.activeUnit, null, true);
+        } else {
+          triggerUnitEntryEffects(enemySide, mySide, enemySide.activeUnit, null, false);
+        }
       }
 
       currentTab = 'battle';
@@ -2519,7 +2698,7 @@
       persistIfLivePvP();
     }
 
-    function triggerUnitEntryEffects(side, opp, unit, onComplete) {
+    function triggerUnitEntryEffects(side, opp, unit, onComplete, deferFieldSkill = false) {
       const opt = unit.cardOptions || {};
       if (opt.manaGain > 0) {
         side.mana += opt.manaGain;
@@ -2540,11 +2719,12 @@
       }
 
       const fs = unit.fieldSkill;
-      if (fs && fs.enabled && !unit.fieldSkillUsed) {
+      if (!deferFieldSkill && fs && fs.enabled && !unit.fieldSkillUsed) {
         unit.fieldSkillUsed = true;
         const fsLabel = `🌋 필드 스킬 [${fs.name || unit.name + ' 강림'}]`;
         battleState.log.unshift(`${fsLabel} 발동! (전투당 1회)`);
         playSFX('skill');
+        playElementalVFX(unit.attr, `${ATTR_META[unit.attr]?.icon || '🌋'} ${fs.name || '필드 스킬'}!`);
 
         if (opp && opp.activeUnit) {
           if (fs.damage > 0) {
@@ -2589,6 +2769,31 @@
       battleState.log.unshift(`🃏 [${side.id}] 유닛 [${unit.name}] 소환! (마나 -${unit.mana})`);
 
       triggerUnitEntryEffects(side, opp, unit, () => {
+        // Trigger pending Boss Field Skill immediately when player deploys their first unit!
+        if (battleState && !battleState.winner && battleState.mode === 'BOSS' && opp && opp.activeUnit) {
+          const bossUnit = opp.activeUnit;
+          const bfs = bossUnit.fieldSkill;
+          if (bfs && bfs.enabled && !bossUnit.fieldSkillUsed) {
+            bossUnit.fieldSkillUsed = true;
+            const bfsLabel = `☠️ 보스 필드 스킬 [${bfs.name || bossUnit.name + ' 강림'}]`;
+            battleState.log.unshift(`⚠️ ${bfsLabel} 발동! 지면이 흔들립니다!`);
+            triggerScreenShake('heavy');
+            playSFX('skill');
+            playElementalVFX(bossUnit.attr, `☠️ ${bfs.name || '보스 필드 스킬'}!`);
+            if (side.activeUnit) {
+              if (bfs.damage > 0) {
+                const { dmg, adv } = calcDamage(bfs.damage, bossUnit.attr, side.activeUnit, 0);
+                applyDamageToUnit(opp, side, dmg, adv, bfsLabel, bfs.status, { allowStack: true, noReflect: true });
+              } else if (bfs.status && bfs.status !== '없음') {
+                applyStatusStack(side.activeUnit, side, bfs.status, true);
+              }
+            }
+            if (bfs.heal > 0) {
+              bossUnit.hp = Math.min(bossUnit.maxHp, bossUnit.hp + bfs.heal);
+              battleState.log.unshift(`💚 ${bfsLabel} → [${bossUnit.name}] 체력 +${bfs.heal} 회복!`);
+            }
+          }
+        }
         enforceDefeatCheck();
         persistIfLivePvP();
         renderApp();
@@ -2657,6 +2862,7 @@
           battleState.log.unshift(`✨ [${side.id}] 마법 [${sp.name}] 발동! (상대 필드에 유닛 없음)`);
         } else {
           const { dmg, adv } = calcDamage(sp.skillPower, sp.attr, opp.activeUnit, 0);
+          playElementalVFX(sp.attr, `✨ ${sp.name} (-${dmg}${adv ? ' 약점!' : ''})`);
           applyDamageToUnit(side, opp, dmg, adv, `✨ 마법 [${sp.name}]`, sp.statusEffect, {
             lifestealAmount: sp.lifestealAmount,
             debuffEnemyAtk: opt.debuffEnemyAtk,
@@ -2740,10 +2946,17 @@
           playSFX(actionType === 'attack' ? 'attack' : 'skill');
           const burnStacks = Number(unit.statuses['화상'] || 0);
           const { dmg, adv } = calcDamage(power, unit.attr, opp.activeUnit, burnStacks);
+          if (actionType === 'attack') {
+            triggerScreenShake('light');
+          } else {
+            playElementalVFX(unit.attr, `${ATTR_META[unit.attr]?.icon || '⚡'} ${actionType === 'skill' ? unit.skillName : label} (-${dmg}${adv ? ' 약점!' : ''})`);
+          }
           applyDamageToUnit(side, opp, dmg, adv, label, statusEff, {
             lifestealAmount: lsAmt,
             debuffEnemyAtk: (unit.cardOptions && unit.cardOptions.debuffEnemyAtk) || 0
           });
+        } else if (actionType === 'skill' && healAmt > 0) {
+          playElementalVFX(unit.attr, `💚 ${unit.skillName} (+${healAmt})`);
         }
         if (!battleState.winner && healAmt > 0) {
           applyHealingEffect(side, healAmt, healScope, healCount, label, () => {
@@ -3010,6 +3223,11 @@
           playSFX(useSkill ? 'skill' : 'attack');
           const burnStacks = Number(u.statuses['화상'] || 0);
           const { dmg, adv } = calcDamage(power, u.attr, p1.activeUnit, burnStacks);
+          if (useSkill) {
+            playElementalVFX(u.attr, `${ATTR_META[u.attr]?.icon || '⚡'} ${u.skillName} (-${dmg})`);
+          } else {
+            triggerScreenShake('light');
+          }
           applyDamageToUnit(ai, p1, dmg, adv, label, statusEff, { lifestealAmount: lsAmt });
         }
       }
@@ -3384,6 +3602,7 @@
         ['ai',      '🤖', 'AI 난이도',       `${SERVER.aiDifficulties.length}단계`],
         ['synergy', '⚡', '시너지 관리',     `${SERVER.synergies.length}개`],
         ['boss',    '☠️', '보스전 관리',     `${SERVER.bosses.length}단계`],
+        ['vfx',     '🎆', '원소 이펙트',     '6속성'],
         ['quests',  '🏆', '퀘스트 · 업적',   `${SERVER.quests.length}개`],
         ['server',  '⚙️', '유저 · 서버',     `${Object.keys(SERVER.players).length}명`]
       ];
@@ -4035,6 +4254,74 @@
                   💾 ${editBoss ? '보스 수정 저장' : '보스 단계 추가'}
                 </button>
               </div>
+            </div>
+          </div>
+        `;
+
+      // ---------------- TAB VFX: ELEMENTAL SKILL EFFECTS & ANIMATIONS ----------------
+      } else if (adminSubTab === 'vfx') {
+        ensureServerStructures();
+        bodyHtml = `
+          <div class="space-y-4 text-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-900/80 border border-slate-800 rounded-2xl p-4">
+              <div>
+                <h4 class="font-black text-amber-300 text-sm">🎆 원소별 스킬 이펙트 &amp; 애니메이션 설정</h4>
+                <p class="text-[11px] text-slate-400">각 속성(불·물·풀·노말·빛·어둠)의 스킬 발동 시 나타나는 애니메이션·색상·아이콘·화면 흔들림을 자유롭게 변경하고 미리볼 수 있습니다.</p>
+              </div>
+              <button onclick="window.__admSaveVFX()" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:brightness-110 text-slate-950 font-black">
+                💾 모든 원소 이펙트 서버 적용
+              </button>
+            </div>
+
+            <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-3">
+              ${ATTRIBUTES.map(attr => {
+                const cfg = SERVER.elementEffects[attr] || getDefaultElementEffects()[attr];
+                const am = ATTR_META[attr] || ATTR_META['노말'];
+                return `
+                  <div class="bg-slate-900/85 border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
+                    <div class="flex items-center justify-between">
+                      <span class="px-2.5 py-1 rounded-lg border font-black ${am.bg} ${am.color}">${am.icon} ${attr} 속성</span>
+                      <button type="button" onclick="window.__admPreviewVFX('${attr}')" class="px-3 py-1 rounded-lg bg-sky-500/25 hover:bg-sky-500/40 text-sky-200 font-black text-[11px]">
+                        ▶ 미리보기
+                      </button>
+                    </div>
+                    <div>
+                      <label class="block text-[10px] text-slate-400 mb-1">애니메이션 종류</label>
+                      <select id="adm-vfx-style-${attr}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5">
+                        ${VFX_STYLES.map(s => `<option value="${s.id}" ${cfg.style===s.id?'selected':''}>${s.label}</option>`).join('')}
+                      </select>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2">
+                      <div>
+                        <label class="block text-[10px] text-slate-400 mb-1">메인 색상</label>
+                        <input id="adm-vfx-c1-${attr}" type="color" value="${cfg.color}" class="w-full h-8 bg-slate-950 border border-slate-700 rounded-lg cursor-pointer" />
+                      </div>
+                      <div>
+                        <label class="block text-[10px] text-slate-400 mb-1">보조 색상</label>
+                        <input id="adm-vfx-c2-${attr}" type="color" value="${cfg.color2}" class="w-full h-8 bg-slate-950 border border-slate-700 rounded-lg cursor-pointer" />
+                      </div>
+                      <div>
+                        <label class="block text-[10px] text-slate-400 mb-1">이펙트 아이콘</label>
+                        <input id="adm-vfx-icon-${attr}" value="${cfg.icon}" class="w-full h-8 bg-slate-950 border border-slate-700 rounded-lg px-2 text-center text-base" />
+                      </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                      <div>
+                        <label class="block text-[10px] text-slate-400 mb-1">화면 흔들림</label>
+                        <select id="adm-vfx-shake-${attr}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5">
+                          <option value="none" ${cfg.shake==='none'?'selected':''}>없음</option>
+                          <option value="light" ${cfg.shake==='light'?'selected':''}>약하게</option>
+                          <option value="heavy" ${cfg.shake==='heavy'?'selected':''}>강하게</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label class="block text-[10px] text-slate-400 mb-1">지속시간 (ms)</label>
+                        <input id="adm-vfx-dur-${attr}" type="number" min="350" max="2000" step="50" value="${cfg.duration || 750}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5" />
+                      </div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
             </div>
           </div>
         `;
@@ -4727,6 +5014,35 @@
       document.getElementById('login-screen').classList.remove('hidden');
       renderLoginPlayers();
       showToast('서버가 초기 상태로 리셋되었습니다.', 'info');
+    };
+
+    window.__admPreviewVFX = (attr) => {
+      const cfg = {
+        style: document.getElementById(`adm-vfx-style-${attr}`)?.value || 'explosion',
+        color: document.getElementById(`adm-vfx-c1-${attr}`)?.value || '#fbbf24',
+        color2: document.getElementById(`adm-vfx-c2-${attr}`)?.value || '#f43f5e',
+        icon: document.getElementById(`adm-vfx-icon-${attr}`)?.value || '✨',
+        shake: document.getElementById(`adm-vfx-shake-${attr}`)?.value || 'light',
+        duration: Number(document.getElementById(`adm-vfx-dur-${attr}`)?.value || 750)
+      };
+      playSFX('skill');
+      playElementalVFX(attr, `${cfg.icon} ${attr} 속성 이펙트 미리보기!`, cfg);
+    };
+    window.__admSaveVFX = () => {
+      ensureServerStructures();
+      ATTRIBUTES.forEach(attr => {
+        SERVER.elementEffects[attr] = {
+          style: document.getElementById(`adm-vfx-style-${attr}`)?.value || 'explosion',
+          color: document.getElementById(`adm-vfx-c1-${attr}`)?.value || '#fbbf24',
+          color2: document.getElementById(`adm-vfx-c2-${attr}`)?.value || '#f43f5e',
+          icon: document.getElementById(`adm-vfx-icon-${attr}`)?.value || '✨',
+          shake: document.getElementById(`adm-vfx-shake-${attr}`)?.value || 'light',
+          duration: Math.max(350, Math.min(2000, Number(document.getElementById(`adm-vfx-dur-${attr}`)?.value || 750)))
+        };
+      });
+      saveServer(true, 'admin');
+      playSFX('gacha');
+      showToast('모든 원소별 스킬 이펙트가 전체 서버에 즉시 적용되었습니다!', 'success');
     };
 
     // ==================== 19. BOOT ====================
