@@ -31,7 +31,7 @@ async function loadFromFirebaseIfConfigured() {
     if (res.ok) {
       const data = await res.json();
       if (data && data.cards) {
-        sharedState = data;
+        sharedState = sanitizeState(data);
         try { fs.writeFileSync(DATA_FILE, JSON.stringify(sharedState, null, 2)); } catch (e) {}
         console.log('Loaded persistent server state from Firebase Realtime DB.');
       }
@@ -48,6 +48,33 @@ function saveToFirebaseIfConfigured(stateObj) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(stateObj)
   }).catch((e) => console.error('Firebase save warning:', e.message));
+}
+
+
+function sanitizeState(st) {
+  if (!st || typeof st !== 'object') return st;
+  if (!Array.isArray(st.cards)) st.cards = [];
+  if (!Array.isArray(st.synergies)) st.synergies = [];
+  if (!Array.isArray(st.bosses)) st.bosses = [];
+  if (!Array.isArray(st.quests)) st.quests = [];
+  if (!Array.isArray(st.marketListings)) st.marketListings = [];
+  if (!st.players || typeof st.players !== 'object') st.players = {};
+  if (!st.pvpRooms || typeof st.pvpRooms !== 'object') st.pvpRooms = {};
+  for (const pid of Object.keys(st.players)) {
+    const p = st.players[pid];
+    if (p) {
+      p.id = p.id || pid;
+      p.coins = Number(p.coins || 0);
+      if (!Array.isArray(p.inventory)) p.inventory = [];
+      if (!Array.isArray(p.ownedCardIds)) p.ownedCardIds = [];
+      if (!Array.isArray(p.deckUnits)) p.deckUnits = [];
+      if (!Array.isArray(p.deckSpecials)) p.deckSpecials = [];
+      if (!Array.isArray(p.claimedQuests)) p.claimedQuests = [];
+      if (!Array.isArray(p.clearedBosses)) p.clearedBosses = [];
+      if (!p.stats || typeof p.stats !== 'object') p.stats = {};
+    }
+  }
+  return st;
 }
 
 function mergeServerState(current, incoming, actorId) {
@@ -103,7 +130,7 @@ function mergeServerState(current, incoming, actorId) {
 
 app.get('/api/state', async (req, res) => {
   await loadFromFirebaseIfConfigured();
-  res.json({ ok: true, state: sharedState, persistentDb: Boolean(FIREBASE_DB_URL) });
+  res.json({ ok: true, state: sanitizeState(sharedState), persistentDb: Boolean(FIREBASE_DB_URL) });
 });
 
 app.post('/api/state', async (req, res) => {
@@ -120,5 +147,5 @@ app.post('/api/state', async (req, res) => {
 
 app.listen(PORT, async () => {
   await loadFromFirebaseIfConfigured();
-  console.log(`DUEL CHRONICLE ONLINE v4.6 server running on port ${PORT} (Persistent DB: ${Boolean(FIREBASE_DB_URL)})`);
+  console.log(`DUEL CHRONICLE ONLINE v4.7 server running on port ${PORT} (Persistent DB: ${Boolean(FIREBASE_DB_URL)})`);
 });
