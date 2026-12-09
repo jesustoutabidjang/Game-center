@@ -226,7 +226,7 @@
     <div class="w-full max-w-lg bg-[#121629]/95 border border-amber-400/30 rounded-2xl p-6 sm:p-8 shadow-2xl">
       <div class="text-center mb-6">
         <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-xs font-bold mb-3">
-          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> SHARED SERVER TCG DUEL ARENA · v4.9
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> SHARED SERVER TCG DUEL ARENA · v4.10
         </div>
         <h1 class="text-3xl sm:text-4xl font-black tracking-tight bg-gradient-to-r from-amber-300 via-yellow-100 to-amber-500 bg-clip-text text-transparent">
           DUEL CHRONICLE
@@ -281,7 +281,7 @@
       <div class="max-w-7xl mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-3">
           <span class="font-black text-lg tracking-tight bg-gradient-to-r from-amber-300 to-yellow-500 bg-clip-text text-transparent">
-            ⚔️ DUEL CHRONICLE <span class="text-[10px] font-bold text-amber-300/80 ml-1">v4.9</span>
+            ⚔️ DUEL CHRONICLE <span class="text-[10px] font-bold text-amber-300/80 ml-1">v4.10</span>
           </span>
           <span id="server-sync-badge" class="hidden sm:inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
             <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> 공용 서버 동기화 중
@@ -1135,12 +1135,17 @@
         });
         if (res.ok) {
           const data = await res.json();
-          if (data && data.ok && data.state) {
+          if (data && data.ok) {
             remoteSyncEnabled = true;
             updateSyncBadge(true, data.persistentDb ? '실시간 영구 DB 연결됨' : '실시간 공용 서버 연결됨');
-            SERVER = data.state;
-            ensureServerStructures();
-            lastServerVersionTs = Number(data.state.updatedAt || now);
+            if (data.state) {
+              SERVER = data.state;
+              ensureServerStructures();
+              lastServerVersionTs = Number(data.state.updatedAt || now);
+            } else if (data.updatedAt) {
+              SERVER.updatedAt = Number(data.updatedAt);
+              lastServerVersionTs = Number(data.updatedAt);
+            }
             try { localStorage.setItem(STORAGE_KEY, JSON.stringify(SERVER)); } catch (e) {}
           }
         }
