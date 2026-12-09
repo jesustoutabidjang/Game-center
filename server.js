@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -9,7 +10,7 @@ const DATA_FILE = path.join(__dirname, 'server_state.json');
 const FIREBASE_DB_URL = (process.env.FIREBASE_DB_URL || '').trim().replace(/\/$/, '');
 
 app.use(cors());
-app.use(express.json({ limit: '15mb' }));
+app.use(express.json({ limit: '10mb' }));
 app.use((req, res, next) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   next();
@@ -17,11 +18,15 @@ app.use((req, res, next) => {
 app.use(express.static(path.join(__dirname, 'public')));
 
 let sharedState = null;
-let cachedGetResponse = null;
+let cachedGetGzip = null;
+let cachedStateBytes = 0;
 let dbLoaded = false;
+let dbLoadPromise = null;
 
 if (fs.existsSync(DATA_FILE)) {
-  try { sharedState = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); } catch (e) {}
+  try {
+    sharedState = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+  } catch (e) {}
 }
 
 function sanitizeState(st) {
@@ -59,46 +64,101 @@ function sanitizeState(st) {
   return st;
 }
 
-function rebuildGetCache() {
-  cachedGetResponse = JSON.stringify({
-    ok: true,
-    state: sharedState,
-    persistentDb: Boolean(FIREBASE_DB_URL)
-  });
+function rebuildGetCacheFromJson(stateJson) {
+  const payloadStr =
+    '{"ok":true,"persistentDb":' +
+    (FIREBASE_DB_URL ? 'true' : 'false') +
+    ',"state":' +
+    (stateJson || 'null') +
+    '}';
+  cachedStateBytes = Buffer.byteLength(payloadStr, 'utf8');
+  cachedGetGzip = zlib.gzipSync(payloadStr, { level: 6 });
+}
+
+function sendCachedGetResponse(req, res) {
+  if (!cachedGetGzip) {
+    rebuildGetCacheFromJson(sharedState ? JSON.stringify(sharedState) : 'null');
+  }
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  const acceptEnc = String(req.headers['accept-encoding'] || '');
+  if (acceptEnc.includes('gzip')) {
+    res.setHeader('Content-Encoding', 'gzip');
+    res.send(cachedGetGzip);
+  } else {
+    res.send(zlib.gunzipSync(cachedGetGzip));
+  }
 }
 
 async function loadFromFirebaseIfConfigured() {
   if (!FIREBASE_DB_URL || dbLoaded) return;
-  try {
-    const res = await fetch(`${FIREBASE_DB_URL}/duel_chronicle_state.json`);
-    if (res.ok) {
-      const data = await res.json();
-      dbLoaded = true;
-      if (data && Array.isArray(data.cards) && data.cards.length > 0) {
-        sharedState = sanitizeState(data);
-        rebuildGetCache();
-        try { fs.writeFileSync(DATA_FILE, JSON.stringify(sharedState)); } catch (e) {}
-        console.log('Loaded persistent server state from Firebase Realtime DB.');
+  if (dbLoadPromise) return dbLoadPromise;
+  dbLoadPromise = (async () => {
+    try {
+      const res = await fetch(`${FIREBASE_DB_URL}/duel_chronicle_state.json`);
+      if (res.ok) {
+        const text = await res.text();
+        dbLoaded = true;
+        if (text && text !== 'null') {
+          const data = JSON.parse(text);
+          if (data && Array.isArray(data.cards) && data.cards.length > 0) {
+            sharedState = sanitizeState(data);
+            const compactJson = JSON.stringify(sharedState);
+            rebuildGetCacheFromJson(compactJson);
+            try { fs.writeFileSync(DATA_FILE, compactJson); } catch (e) {}
+            console.log(`Loaded Firebase state (${Math.round(cachedStateBytes / 1024)} KB raw, ${Math.round(cachedGetGzip.length / 1024)} KB gzip).`);
+          }
+        }
       }
+    } catch (e) {
+      console.error('Firebase load warning:', e.message);
+    } finally {
+      dbLoadPromise = null;
     }
-  } catch (e) {
-    console.error('Firebase load warning:', e.message);
-  }
+  })();
+  return dbLoadPromise;
 }
+
+let firebaseSaveInFlight = false;
+let pendingFirebaseJson = null;
 
 async function saveToFirebaseIfConfigured(compactJson) {
   if (!FIREBASE_DB_URL || !compactJson) return;
+  if (firebaseSaveInFlight) {
+    pendingFirebaseJson = compactJson;
+    return;
+  }
+  firebaseSaveInFlight = true;
+  let current = compactJson;
   try {
-    const res = await fetch(`${FIREBASE_DB_URL}/duel_chronicle_state.json`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: compactJson
-    });
-    if (!res.ok) console.error('Firebase PUT failed:', res.status);
+    while (current) {
+      pendingFirebaseJson = null;
+      const res = await fetch(`${FIREBASE_DB_URL}/duel_chronicle_state.json`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: current
+      });
+      if (!res.ok) console.error('Firebase PUT failed:', res.status);
+      current = pendingFirebaseJson;
+    }
   } catch (e) {
     console.error('Firebase save warning:', e.message);
+  } finally {
+    firebaseSaveInFlight = false;
   }
 }
+
+app.get('/api/health', (req, res) => {
+  const mem = process.memoryUsage();
+  res.json({
+    ok: true,
+    version: 'v4.10',
+    rssMB: Math.round(mem.rss / 1048576),
+    heapUsedMB: Math.round(mem.heapUsed / 1048576),
+    stateRawKB: Math.round(cachedStateBytes / 1024),
+    stateGzipKB: cachedGetGzip ? Math.round(cachedGetGzip.length / 1024) : 0,
+    persistentDb: Boolean(FIREBASE_DB_URL)
+  });
+});
 
 app.get('/api/state', async (req, res) => {
   await loadFromFirebaseIfConfigured();
@@ -107,9 +167,7 @@ app.get('/api/state', async (req, res) => {
     res.json({ ok: true, unchanged: true, persistentDb: Boolean(FIREBASE_DB_URL) });
     return;
   }
-  if (!cachedGetResponse) rebuildGetCache();
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.send(cachedGetResponse);
+  sendCachedGetResponse(req, res);
 });
 
 app.post('/api/state', async (req, res) => {
@@ -162,17 +220,26 @@ app.post('/api/state', async (req, res) => {
     sharedState.updatedAt = Date.now();
     sharedState = sanitizeState(sharedState);
     const compactJson = JSON.stringify(sharedState);
-    rebuildGetCache();
+    rebuildGetCacheFromJson(compactJson);
     try { fs.writeFileSync(DATA_FILE, compactJson); } catch (e) {}
     await saveToFirebaseIfConfigured(compactJson);
   }
 
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.send(cachedGetResponse || JSON.stringify({ ok: true, state: sharedState }));
+  if (scope === 'restore' || scope === 'seed') {
+    sendCachedGetResponse(req, res);
+  } else {
+    res.json({
+      ok: true,
+      updatedAt: sharedState ? Number(sharedState.updatedAt || Date.now()) : Date.now(),
+      persistentDb: Boolean(FIREBASE_DB_URL)
+    });
+  }
 });
 
 app.listen(PORT, async () => {
   await loadFromFirebaseIfConfigured();
-  if (sharedState) rebuildGetCache();
-  console.log(`DUEL CHRONICLE ONLINE v4.9 server running on port ${PORT} (Persistent DB: ${Boolean(FIREBASE_DB_URL)})`);
+  if (sharedState && !cachedGetGzip) {
+    rebuildGetCacheFromJson(JSON.stringify(sharedState));
+  }
+  console.log(`DUEL CHRONICLE ONLINE v4.10 server running on port ${PORT} (Persistent DB: ${Boolean(FIREBASE_DB_URL)})`);
 });
