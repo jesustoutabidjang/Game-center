@@ -226,7 +226,7 @@
     <div class="w-full max-w-lg bg-[#121629]/95 border border-amber-400/30 rounded-2xl p-6 sm:p-8 shadow-2xl">
       <div class="text-center mb-6">
         <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-xs font-bold mb-3">
-          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> SHARED SERVER TCG DUEL ARENA · v4.10
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> SHARED SERVER TCG DUEL ARENA · v4.11
         </div>
         <h1 class="text-3xl sm:text-4xl font-black tracking-tight bg-gradient-to-r from-amber-300 via-yellow-100 to-amber-500 bg-clip-text text-transparent">
           DUEL CHRONICLE
@@ -281,7 +281,7 @@
       <div class="max-w-7xl mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-3">
           <span class="font-black text-lg tracking-tight bg-gradient-to-r from-amber-300 to-yellow-500 bg-clip-text text-transparent">
-            ⚔️ DUEL CHRONICLE <span class="text-[10px] font-bold text-amber-300/80 ml-1">v4.10</span>
+            ⚔️ DUEL CHRONICLE <span class="text-[10px] font-bold text-amber-300/80 ml-1">v4.11</span>
           </span>
           <span id="server-sync-badge" class="hidden sm:inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
             <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> 공용 서버 동기화 중
@@ -1074,7 +1074,9 @@
       }
     }
 
-    async function saveServer(broadcast = true, scope = 'player') {
+    let saveQueuePromise = Promise.resolve(true);
+
+    function saveServer(broadcast = true, scope = 'player', adminPatch = null) {
       const now = Date.now();
       SERVER.updatedAt = now;
       if (currentPlayerId && SERVER.players && SERVER.players[currentPlayerId]) {
@@ -1089,51 +1091,56 @@
       }
 
       const base = getActiveApiBase();
-      if (!base) return;
+      if (!base) return Promise.resolve(true);
 
-      isSavingRemote = true;
-      try {
-        const payload = {
-          actorId: currentPlayerId || null,
-          scope
-        };
-        if (scope === 'seed' || scope === 'restore') {
-          payload.state = SERVER;
-        } else if (scope === 'admin') {
-          payload.adminData = {
-            adminPassword: SERVER.adminPassword,
-            remoteServerUrl: SERVER.remoteServerUrl,
-            settings: SERVER.settings,
-            cards: SERVER.cards,
-            synergies: SERVER.synergies,
-            bosses: SERVER.bosses,
-            quests: SERVER.quests,
-            aiDifficulties: SERVER.aiDifficulties,
-            elementEffects: SERVER.elementEffects,
-            vfxLibrary: SERVER.vfxLibrary,
-            players: SERVER.players
+      const runSave = async () => {
+        isSavingRemote = true;
+        try {
+          const payload = {
+            actorId: currentPlayerId || null,
+            scope
           };
-        } else if (scope === 'market') {
-          payload.marketListings = SERVER.marketListings;
-          payload.players = SERVER.players;
-        } else if (scope === 'pvp') {
-          payload.pvpRooms = SERVER.pvpRooms;
-          if (currentPlayerId && SERVER.players[currentPlayerId]) {
-            payload.player = SERVER.players[currentPlayerId];
+          if (scope === 'seed' || scope === 'restore') {
+            payload.state = SERVER;
+          } else if (scope === 'admin') {
+            payload.adminData = adminPatch || {
+              adminPassword: SERVER.adminPassword,
+              remoteServerUrl: SERVER.remoteServerUrl,
+              settings: SERVER.settings,
+              cards: SERVER.cards,
+              synergies: SERVER.synergies,
+              bosses: SERVER.bosses,
+              quests: SERVER.quests,
+              aiDifficulties: SERVER.aiDifficulties,
+              elementEffects: SERVER.elementEffects,
+              vfxLibrary: SERVER.vfxLibrary,
+              players: SERVER.players
+            };
+          } else if (scope === 'market') {
+            payload.marketListings = SERVER.marketListings;
+            payload.players = SERVER.players;
+          } else if (scope === 'pvp') {
+            payload.pvpRooms = SERVER.pvpRooms;
+            if (currentPlayerId && SERVER.players[currentPlayerId]) {
+              payload.player = SERVER.players[currentPlayerId];
+            }
+          } else {
+            if (currentPlayerId && SERVER.players[currentPlayerId]) {
+              payload.player = SERVER.players[currentPlayerId];
+            }
           }
-        } else {
-          // Default 'player' scope: ONLY update this player's own record! NEVER touch admin cards/settings or other players!
-          if (currentPlayerId && SERVER.players[currentPlayerId]) {
-            payload.player = SERVER.players[currentPlayerId];
-          }
-        }
 
-        const res = await fetch(base + '/api/state', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-        if (res.ok) {
+          const res = await fetch(base + '/api/state', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          if (!res.ok) {
+            if (scope === 'admin' || scope === 'restore' || scope === 'market') {
+              showToast(`⚠️ 서버 저장 실패 (HTTP ${res.status}) — 잠시 후 다시 시도해 주세요.`, 'error');
+            }
+            return false;
+          }
           const data = await res.json();
           if (data && data.ok) {
             remoteSyncEnabled = true;
@@ -1147,12 +1154,24 @@
               lastServerVersionTs = Number(data.updatedAt);
             }
             try { localStorage.setItem(STORAGE_KEY, JSON.stringify(SERVER)); } catch (e) {}
+            return true;
           }
+          if (scope === 'admin' || scope === 'restore') {
+            showToast('⚠️ DB 영구 저장 응답 오류가 발생했습니다. 다시 저장해 주세요.', 'error');
+          }
+          return false;
+        } catch (e) {
+          if (scope === 'admin' || scope === 'restore') {
+            showToast('⚠️ 서버 연결 중 저장에 실패했습니다. 네트워크를 확인해 주세요.', 'error');
+          }
+          return false;
+        } finally {
+          isSavingRemote = false;
         }
-      } catch (e) {
-      } finally {
-        isSavingRemote = false;
-      }
+      };
+
+      saveQueuePromise = saveQueuePromise.then(runSave, runSave);
+      return saveQueuePromise;
     }
 
     function getCardDef(cardId) {
@@ -4836,6 +4855,7 @@
                 <h4 class="font-black text-emerald-300">💾 서버 데이터 백업 / 불러오기</h4>
                 <div class="flex flex-wrap gap-2">
                   <button onclick="window.__admDownloadBackup()" class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black">💾 백업 파일(.json) 저장</button>
+                  <button onclick="window.__admCompressLegacyImages()" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black">🗜️ 기존 이미지 일괄 압축</button>
                   <label class="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-black cursor-pointer">
                     📂 백업 파일 불러오기 <input type="file" accept=".json,application/json" class="hidden" onchange="window.__admUploadBackup(this)" />
                   </label>
@@ -5186,19 +5206,22 @@
       }
       admEditingCardId = cardObj.id;
       admUploadedImgData = '';
-      saveServer(true, 'admin');
       playSFX('gacha');
-      showToast(`카드 [${cardObj.name}] 전체 서버에 즉시 반영 완료!`, 'success');
+      showToast(`⏳ 카드 [${cardObj.name}] 서버에 저장 중...`, 'info');
       openAdminRoomModal();
       renderApp();
+      saveServer(true, 'admin', { upsertCard: cardObj }).then(ok => {
+        if (ok) showToast(`✅ 카드 [${cardObj.name}] 서버 & 영구 DB 저장 완료!`, 'success');
+      });
     };
     window.__admDeleteCard = (id) => {
       SERVER.cards = SERVER.cards.filter(c => c.id !== id);
       if (admEditingCardId === id) admEditingCardId = '';
-      saveServer(true, 'admin');
-      showToast('카드가 삭제되었습니다.');
       openAdminRoomModal();
       renderApp();
+      saveServer(true, 'admin', { deleteCardId: id }).then(ok => {
+        if (ok) showToast('카드가 서버에서 삭제되었습니다.');
+      });
     };
     window.__admUpdateRateBar = () => {
       const barColors = { N: '#64748b', R: '#38bdf8', SR: '#c084fc', SSR: '#fbbf24', UR: '#f43f5e' };
@@ -5245,10 +5268,11 @@
       SERVER.settings.attrBonusFlat = Number(document.getElementById('adm-attr-flat').value || 20);
       SERVER.settings.pvpWinCoins = Number(document.getElementById('adm-pvp-coin').value || 60);
       SERVER.settings.aiWinCoins = Number(document.getElementById('adm-ai-coin').value || 30);
-      saveServer(true, 'admin');
       playSFX('gacha');
-      showToast('확률 및 경제 설정이 전체 서버에 즉시 적용되었습니다!', 'success');
       renderApp();
+      saveServer(true, 'admin', { settings: SERVER.settings }).then(ok => {
+        if (ok) showToast('✅ 확률 및 경제 설정이 영구 저장되었습니다!', 'success');
+      });
     };
     window.__admNewSynergy = () => { admEditingSynId = ''; openAdminRoomModal(); };
     window.__admEditSynergy = (id) => { admEditingSynId = id; openAdminRoomModal(); };
@@ -5272,18 +5296,19 @@
       if (idx >= 0) SERVER.synergies[idx] = obj;
       else SERVER.synergies.push(obj);
       admEditingSynId = '';
-      saveServer(true, 'admin');
       playSFX('gacha');
-      showToast(`시너지 [${name}] 저장 완료!`, 'success');
       openAdminRoomModal();
       renderApp();
+      saveServer(true, 'admin', { upsertSynergy: obj }).then(ok => {
+        if (ok) showToast(`✅ 시너지 [${name}] 영구 저장 완료!`, 'success');
+      });
     };
     window.__admDelSynergy = (id) => {
       SERVER.synergies = SERVER.synergies.filter(s => s.id !== id);
       if (admEditingSynId === id) admEditingSynId = '';
-      saveServer(true, 'admin');
       openAdminRoomModal();
       renderApp();
+      saveServer(true, 'admin', { deleteSynergyId: id });
     };
     window.__admNewBoss = () => { admEditingBossId = ''; admUploadedBossImgData = ''; openAdminRoomModal(); };
     window.__admEditBoss = (id) => { admEditingBossId = id; admUploadedBossImgData = ''; openAdminRoomModal(); };
@@ -5309,20 +5334,21 @@
       if (idx >= 0) SERVER.aiDifficulties[idx] = obj;
       else SERVER.aiDifficulties.push(obj);
       admEditingAIDiffId = '';
-      saveServer(true, 'admin');
       playSFX('gacha');
-      showToast(`AI 난이도 [${name}] 저장 완료!`, 'success');
       openAdminRoomModal();
       renderApp();
+      saveServer(true, 'admin', { upsertAI: obj }).then(ok => {
+        if (ok) showToast(`✅ AI 난이도 [${name}] 영구 저장 완료!`, 'success');
+      });
     };
     window.__admDelAI = (id) => {
       ensureServerStructures();
       if (SERVER.aiDifficulties.length <= 1) { showToast('최소 1개 이상의 AI 난이도가 필요합니다.', 'error'); return; }
       SERVER.aiDifficulties = SERVER.aiDifficulties.filter(d => d.id !== id);
       if (admEditingAIDiffId === id) admEditingAIDiffId = '';
-      saveServer(true, 'admin');
       openAdminRoomModal();
       renderApp();
+      saveServer(true, 'admin', { deleteAIId: id });
     };
 
     window.__admAddBoss = () => {
@@ -5381,18 +5407,22 @@
       else SERVER.bosses.push(obj);
       admEditingBossId = '';
       admUploadedBossImgData = '';
-      saveServer(true, 'admin');
       playSFX('gacha');
-      showToast(`보스 [STAGE ${obj.stage}: ${obj.name}] 저장 완료!`, 'success');
+      showToast(`⏳ 보스 [${obj.name}] 서버에 저장 중...`, 'info');
       openAdminRoomModal();
       renderApp();
+      saveServer(true, 'admin', { upsertBoss: obj }).then(ok => {
+        if (ok) showToast(`✅ 보스 [STAGE ${obj.stage}: ${obj.name}] 영구 저장 완료!`, 'success');
+      });
     };
     window.__admDelBoss = (id) => {
       SERVER.bosses = SERVER.bosses.filter(b => b.id !== id);
       if (admEditingBossId === id) admEditingBossId = '';
-      saveServer(true, 'admin');
       openAdminRoomModal();
       renderApp();
+      saveServer(true, 'admin', { deleteBossId: id }).then(ok => {
+        if (ok) showToast('보스가 서버에서 삭제되었습니다.');
+      });
     };
     window.__admNewQuest = () => { admEditingQuestId = ''; openAdminRoomModal(); };
     window.__admEditQuest = (id) => { admEditingQuestId = id; openAdminRoomModal(); };
@@ -5411,40 +5441,45 @@
       if (idx >= 0) SERVER.quests[idx] = obj;
       else SERVER.quests.push(obj);
       admEditingQuestId = '';
-      saveServer(true, 'admin');
       playSFX('gacha');
-      showToast(`퀘스트 [${title}] 저장 완료!`, 'success');
       openAdminRoomModal();
       renderApp();
+      saveServer(true, 'admin', { upsertQuest: obj }).then(ok => {
+        if (ok) showToast(`✅ 퀘스트 [${title}] 영구 저장 완료!`, 'success');
+      });
     };
     window.__admDelQuest = (id) => {
       SERVER.quests = SERVER.quests.filter(q => q.id !== id);
       if (admEditingQuestId === id) admEditingQuestId = '';
-      saveServer(true, 'admin');
       openAdminRoomModal();
       renderApp();
+      saveServer(true, 'admin', { deleteQuestId: id });
     };
     window.__admChangePw = () => {
       const pw = document.getElementById('adm-new-pw').value.trim();
       if (!pw) { showToast('새 비밀번호를 입력하세요.', 'error'); return; }
       SERVER.adminPassword = pw;
-      saveServer(true, 'admin');
-      showToast('관리자 비밀번호가 변경되었습니다!', 'success');
+      saveServer(true, 'admin', { adminPassword: pw }).then(ok => {
+        if (ok) showToast('✅ 관리자 비밀번호가 변경되었습니다!', 'success');
+      });
     };
     window.__admGiveCoins = (id, amount = 1000) => {
       if (SERVER.players[id]) {
         SERVER.players[id].coins += amount;
-        saveServer(true, 'admin');
         playSFX('gacha');
-        showToast(`${id}에게 ${amount.toLocaleString()} 코인을 지급했습니다!`, 'success');
         openAdminRoomModal();
         renderApp();
+        const pPatch = {}; pPatch[id] = SERVER.players[id];
+        saveServer(true, 'admin', { players: pPatch }).then(ok => {
+          if (ok) showToast(`✅ ${id}에게 ${amount.toLocaleString()} 코인을 지급했습니다!`, 'success');
+        });
       }
     };
     window.__admSaveRemote = () => {
       SERVER.remoteServerUrl = document.getElementById('adm-remote-url').value.trim();
-      saveServer(true, 'admin');
-      showToast('원격 서버 URL 저장 완료!', 'success');
+      saveServer(true, 'admin', { remoteServerUrl: SERVER.remoteServerUrl }).then(ok => {
+        if (ok) showToast('✅ 원격 서버 URL 저장 완료!', 'success');
+      });
     };
     window.__admDownloadBackup = () => {
       try {
@@ -5534,6 +5569,53 @@
       showToast('서버가 초기 상태로 리셋되었습니다.', 'info');
     };
 
+    window.__admCompressLegacyImages = async () => {
+      ensureServerStructures();
+      const shrink = (dataUrl, maxDim, q) => new Promise((resolve) => {
+        if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/') || dataUrl.startsWith('data:image/gif') || dataUrl.length < 45000) {
+          resolve(dataUrl); return;
+        }
+        const img = new Image();
+        img.onload = () => {
+          let w = img.width, h = img.height;
+          if (w > maxDim || h > maxDim) {
+            const ratio = Math.min(maxDim / w, maxDim / h);
+            w = Math.max(1, Math.round(w * ratio));
+            h = Math.max(1, Math.round(h * ratio));
+          }
+          const c = document.createElement('canvas');
+          c.width = w; c.height = h;
+          c.getContext('2d').drawImage(img, 0, 0, w, h);
+          try {
+            const out = c.toDataURL(dataUrl.startsWith('data:image/png') ? 'image/webp' : 'image/jpeg', q);
+            resolve(out.length < dataUrl.length ? out : dataUrl);
+          } catch (e) { resolve(dataUrl); }
+        };
+        img.onerror = () => resolve(dataUrl);
+        img.src = dataUrl;
+      });
+      showToast('⏳ 기존 고화질 이미지를 일괄 압축하는 중...', 'info');
+      let changed = 0;
+      for (const c of SERVER.cards) {
+        const res = await shrink(c.img, 360, 0.72);
+        if (res !== c.img) { c.img = res; changed++; }
+      }
+      for (const b of SERVER.bosses) {
+        const res = await shrink(b.img, 360, 0.72);
+        if (res !== b.img) { b.img = res; changed++; }
+      }
+      for (const v of SERVER.vfxLibrary) {
+        const res = await shrink(v.img, 280, 0.75);
+        if (res !== v.img) { v.img = res; changed++; }
+      }
+      if (changed === 0) {
+        showToast('이미 모든 이미지가 최적화되어 있습니다!', 'success');
+        return;
+      }
+      const ok = await saveServer(true, 'admin', { cards: SERVER.cards, bosses: SERVER.bosses, vfxLibrary: SERVER.vfxLibrary });
+      if (ok) showToast(`✅ ${changed}개 이미지 압축 및 영구 저장 완료! (서버 메모리 대폭 절감)`, 'success');
+    };
+
     window.__admNewVfx = () => { admEditingVfxId = ''; admUploadedVfxImg = ''; openAdminRoomModal(); };
     window.__admEditVfx = (id) => { admEditingVfxId = id; admUploadedVfxImg = ''; openAdminRoomModal(); };
     window.__admDelVfx = (id) => {
@@ -5541,9 +5623,10 @@
       if (SERVER.vfxLibrary.length <= 1) { showToast('최소 1개 이상의 이펙트가 필요합니다.', 'error'); return; }
       SERVER.vfxLibrary = SERVER.vfxLibrary.filter(v => v.id !== id);
       if (admEditingVfxId === id) admEditingVfxId = '';
-      saveServer(true, 'admin');
-      showToast('이펙트가 삭제되었습니다.');
       openAdminRoomModal();
+      saveServer(true, 'admin', { deleteVfxId: id }).then(ok => {
+        if (ok) showToast('이펙트가 서버에서 삭제되었습니다.');
+      });
     };
     window.__admUploadVfxImg = (input) => {
       const file = input.files && input.files[0];
@@ -5591,10 +5674,12 @@
       else SERVER.vfxLibrary.push(obj);
       admEditingVfxId = obj.id;
       admUploadedVfxImg = '';
-      saveServer(true, 'admin');
       playSFX('gacha');
-      showToast(`이펙트 [${obj.name}] 저장 완료! 카드·보스 편집창에서 바로 지정할 수 있습니다.`, 'success');
+      showToast(`⏳ 이펙트 [${obj.name}] 서버에 저장 중...`, 'info');
       openAdminRoomModal();
+      saveServer(true, 'admin', { upsertVfx: obj }).then(ok => {
+        if (ok) showToast(`✅ 이펙트 [${obj.name}] 영구 저장 완료! 카드·보스 편집창에서 바로 지정할 수 있습니다.`, 'success');
+      });
     };
 
     // ==================== 19. BOOT ====================
