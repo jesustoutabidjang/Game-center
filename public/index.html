@@ -226,7 +226,7 @@
     <div class="w-full max-w-lg bg-[#121629]/95 border border-amber-400/30 rounded-2xl p-6 sm:p-8 shadow-2xl">
       <div class="text-center mb-6">
         <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-xs font-bold mb-3">
-          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> SHARED SERVER TCG DUEL ARENA · v4.11
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> SHARED SERVER TCG DUEL ARENA · v4.12
         </div>
         <h1 class="text-3xl sm:text-4xl font-black tracking-tight bg-gradient-to-r from-amber-300 via-yellow-100 to-amber-500 bg-clip-text text-transparent">
           DUEL CHRONICLE
@@ -281,7 +281,7 @@
       <div class="max-w-7xl mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-3">
           <span class="font-black text-lg tracking-tight bg-gradient-to-r from-amber-300 to-yellow-500 bg-clip-text text-transparent">
-            ⚔️ DUEL CHRONICLE <span class="text-[10px] font-bold text-amber-300/80 ml-1">v4.11</span>
+            ⚔️ DUEL CHRONICLE <span class="text-[10px] font-bold text-amber-300/80 ml-1">v4.12</span>
           </span>
           <span id="server-sync-badge" class="hidden sm:inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
             <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> 공용 서버 동기화 중
@@ -987,20 +987,38 @@
     }
 
     let remoteSyncEnabled = false;
+    const DEFAULT_FIREBASE_DB_URL = 'https://duel-chronicle-default-rtdb.firebaseio.com';
     let initialSyncPromise = null;
     let initialSyncDone = false;
     let isPullingRemote = false;
     let isSavingRemote = false;
     let lastServerVersionTs = 0;
+    let firebaseDirectFallback = false;
+
+    function isFirebaseUrl(u) {
+      return typeof u === 'string' && (u.includes('firebaseio.com') || u.includes('firebasedatabase.app'));
+    }
 
     function getActiveApiBase() {
+      if (firebaseDirectFallback) return '';
       if (SERVER.remoteServerUrl && SERVER.remoteServerUrl.startsWith('https://')) {
+        if (isFirebaseUrl(SERVER.remoteServerUrl)) return '';
         return SERVER.remoteServerUrl.replace(/\/$/, '');
       }
-      if (window.location && /^https?:$/.test(window.location.protocol) && window.location.hostname && window.location.hostname !== 'localhost' || (window.location && window.location.port === '3000')) {
-        return window.location.origin;
+      if (window.location && /^https?:$/.test(window.location.protocol) && window.location.hostname) {
+        if (window.location.hostname.endsWith('github.io')) return '';
+        if (window.location.hostname !== 'localhost' || window.location.port === '3000') {
+          return window.location.origin;
+        }
       }
       return '';
+    }
+
+    function getDirectFirebaseUrl() {
+      if (SERVER.remoteServerUrl && isFirebaseUrl(SERVER.remoteServerUrl)) {
+        return SERVER.remoteServerUrl.trim().replace(/\/$/, '');
+      }
+      return DEFAULT_FIREBASE_DB_URL;
     }
 
     function updateSyncBadge(online, text = '') {
@@ -1013,12 +1031,48 @@
       }
     }
 
-    async function pullFromRemoteServer(isInitial = false) {
-      const base = getActiveApiBase();
-      if (!base) {
-        initialSyncDone = true;
-        return;
+    async function pullFromDirectFirebase(isInitial = false) {
+      const fb = getDirectFirebaseUrl();
+      if (!fb) return false;
+      try {
+        if (!isInitial && lastServerVersionTs > 0) {
+          const tsRes = await fetch(`${fb}/duel_chronicle_state/updatedAt.json`, { cache: 'no-store' });
+          if (!tsRes.ok) return false;
+          const remoteTs = Number((await tsRes.json()) || 0);
+          remoteSyncEnabled = true;
+          updateSyncBadge(true, '실시간 Firebase 직결 연결됨');
+          if (remoteTs <= lastServerVersionTs) return true;
+        }
+        const res = await fetch(`${fb}/duel_chronicle_state.json`, { cache: 'no-store' });
+        if (!res.ok) return false;
+        const data = await res.json();
+        remoteSyncEnabled = true;
+        updateSyncBadge(true, '실시간 Firebase 직결 연결됨');
+        if (data && Array.isArray(data.cards) && data.cards.length > 0) {
+          const incomingTs = Number(data.updatedAt || 0);
+          if (isInitial || incomingTs > lastServerVersionTs) {
+            SERVER = data;
+            ensureServerStructures();
+            lastServerVersionTs = incomingTs;
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(SERVER)); } catch (e) {}
+            syncLivePvPFromServer();
+            if (currentPlayerId) {
+              if (SERVER.players[currentPlayerId]) renderApp();
+            } else {
+              renderLoginPlayers();
+            }
+          }
+        } else if (isInitial) {
+          ensureServerStructures();
+          await saveServer(false, 'seed');
+        }
+        return true;
+      } catch (e) {
+        return false;
       }
+    }
+
+    async function pullFromRemoteServer(isInitial = false) {
       if (isPullingRemote || isSavingRemote) return;
       const modalOpen = !document.getElementById('modal-root').classList.contains('hidden');
       if (!isInitial && modalOpen) return;
@@ -1031,37 +1085,45 @@
       }
 
       try {
-        const qs = (!isInitial && lastServerVersionTs > 0) ? ('?since=' + lastServerVersionTs) : '';
-        const res = await fetch(base + '/api/state' + qs, { cache: 'no-store' });
-        if (!res.ok) return;
-        const data = await res.json();
-        if (data && data.ok) {
-          remoteSyncEnabled = true;
-          updateSyncBadge(true, data.persistentDb ? '실시간 영구 DB 연결됨' : '실시간 공용 서버 연결됨');
-          if (data.unchanged) {
-            // Server state unchanged: skip re-parsing and re-rendering!
-          } else if (data.state && Array.isArray(data.state.cards) && data.state.cards.length > 0) {
-            const incomingTs = Number(data.state.updatedAt || 0);
-            if (isInitial || incomingTs > lastServerVersionTs) {
-              SERVER = data.state;
-              ensureServerStructures();
-              lastServerVersionTs = incomingTs;
-              try { localStorage.setItem(STORAGE_KEY, JSON.stringify(SERVER)); } catch (e) {}
-              syncLivePvPFromServer();
-              if (currentPlayerId) {
-                if (SERVER.players[currentPlayerId]) renderApp();
-              } else {
-                renderLoginPlayers();
+        const base = getActiveApiBase();
+        if (base) {
+          try {
+            const qs = (!isInitial && lastServerVersionTs > 0) ? ('?since=' + lastServerVersionTs) : '';
+            const res = await fetch(base + '/api/state' + qs, { cache: 'no-store' });
+            if (res.ok) {
+              const data = await res.json();
+              if (data && data.ok) {
+                remoteSyncEnabled = true;
+                updateSyncBadge(true, data.persistentDb ? '실시간 영구 DB 연결됨' : '실시간 공용 서버 연결됨');
+                if (data.unchanged) {
+                  // unchanged
+                } else if (data.state && Array.isArray(data.state.cards) && data.state.cards.length > 0) {
+                  const incomingTs = Number(data.state.updatedAt || 0);
+                  if (isInitial || incomingTs > lastServerVersionTs) {
+                    SERVER = data.state;
+                    ensureServerStructures();
+                    lastServerVersionTs = incomingTs;
+                    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(SERVER)); } catch (e) {}
+                    syncLivePvPFromServer();
+                    if (currentPlayerId) {
+                      if (SERVER.players[currentPlayerId]) renderApp();
+                    } else {
+                      renderLoginPlayers();
+                    }
+                  }
+                } else if (isInitial) {
+                  ensureServerStructures();
+                  await saveServer(false, 'seed');
+                }
+                return;
               }
             }
-          } else if (isInitial) {
-            // Truly brand-new empty server: seed once with scope 'seed'
-            ensureServerStructures();
-            await saveServer(false, 'seed');
+            firebaseDirectFallback = true;
+          } catch (e) {
+            firebaseDirectFallback = true;
           }
         }
-      } catch (e) {
-        // Offline or preview sandbox
+        await pullFromDirectFirebase(isInitial);
       } finally {
         isPullingRemote = false;
         if (isInitial) {
@@ -1090,10 +1152,91 @@
         try { syncChannel.postMessage({ type: 'SERVER_SYNC', ts: SERVER.updatedAt }); } catch (e) {}
       }
 
-      const base = getActiveApiBase();
-      if (!base) return Promise.resolve(true);
-
       const runSave = async () => {
+        const fbUrl = getDirectFirebaseUrl();
+        const base = getActiveApiBase();
+
+        const saveToFirebaseDirect = async () => {
+          if (!fbUrl) return false;
+          const fbPut = async (subPath, val) => {
+            const r = await fetch(`${fbUrl}/duel_chronicle_state${subPath}.json`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(val)
+            });
+            return r.ok;
+          };
+          const fbPatch = async (subPath, val) => {
+            const r = await fetch(`${fbUrl}/duel_chronicle_state${subPath}.json`, {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(val)
+            });
+            return r.ok;
+          };
+
+          try {
+            let ok = true;
+            if (scope === 'seed' || scope === 'restore') {
+              ok = await fbPut('', SERVER);
+            } else if (scope === 'admin') {
+              const a = adminPatch || {};
+              if (adminPatch) {
+                const tasks = [];
+                if (a.upsertCard || a.deleteCardId || Array.isArray(a.cards)) tasks.push(fbPut('/cards', SERVER.cards));
+                if (a.upsertBoss || a.deleteBossId || Array.isArray(a.bosses)) tasks.push(fbPut('/bosses', SERVER.bosses));
+                if (a.upsertVfx || a.deleteVfxId || Array.isArray(a.vfxLibrary)) tasks.push(fbPut('/vfxLibrary', SERVER.vfxLibrary));
+                if (a.upsertSynergy || a.deleteSynergyId || Array.isArray(a.synergies)) tasks.push(fbPut('/synergies', SERVER.synergies));
+                if (a.upsertQuest || a.deleteQuestId || Array.isArray(a.quests)) tasks.push(fbPut('/quests', SERVER.quests));
+                if (a.upsertAI || a.deleteAIId || Array.isArray(a.aiDifficulties)) tasks.push(fbPut('/aiDifficulties', SERVER.aiDifficulties));
+                if (a.settings) tasks.push(fbPut('/settings', SERVER.settings));
+                if (a.adminPassword !== undefined) tasks.push(fbPut('/adminPassword', SERVER.adminPassword));
+                if (a.remoteServerUrl !== undefined) tasks.push(fbPut('/remoteServerUrl', SERVER.remoteServerUrl));
+                if (a.players) tasks.push(fbPatch('/players', a.players));
+                tasks.push(fbPut('/updatedAt', now));
+                const results = await Promise.all(tasks);
+                ok = results.every(Boolean);
+              } else {
+                ok = await fbPut('', SERVER);
+              }
+            } else if (scope === 'market') {
+              const results = await Promise.all([
+                fbPut('/marketListings', SERVER.marketListings),
+                fbPatch('/players', SERVER.players),
+                fbPut('/updatedAt', now)
+              ]);
+              ok = results.every(Boolean);
+            } else if (scope === 'pvp') {
+              const tasks = [fbPut('/pvpRooms', SERVER.pvpRooms), fbPut('/updatedAt', now)];
+              if (currentPlayerId && SERVER.players[currentPlayerId]) {
+                tasks.push(fbPut(`/players/${encodeURIComponent(currentPlayerId)}`, SERVER.players[currentPlayerId]));
+              }
+              ok = (await Promise.all(tasks)).every(Boolean);
+            } else {
+              const tasks = [fbPut('/updatedAt', now)];
+              if (currentPlayerId && SERVER.players[currentPlayerId]) {
+                tasks.push(fbPut(`/players/${encodeURIComponent(currentPlayerId)}`, SERVER.players[currentPlayerId]));
+              }
+              ok = (await Promise.all(tasks)).every(Boolean);
+            }
+
+            if (ok) {
+              remoteSyncEnabled = true;
+              lastServerVersionTs = now;
+              updateSyncBadge(true, '실시간 Firebase 직결 연결됨');
+              return true;
+            }
+          } catch (e) {}
+          if (scope === 'admin' || scope === 'restore') {
+            showToast('⚠️ Firebase 직접 저장에 실패했습니다. 잠시 후 다시 시도해 주세요.', 'error');
+          }
+          return false;
+        };
+
+        if (!base) {
+          isSavingRemote = true;
+          try { return await saveToFirebaseDirect(); } finally { isSavingRemote = false; }
+        }
         isSavingRemote = true;
         try {
           const payload = {
@@ -1136,10 +1279,8 @@
             body: JSON.stringify(payload)
           });
           if (!res.ok) {
-            if (scope === 'admin' || scope === 'restore' || scope === 'market') {
-              showToast(`⚠️ 서버 저장 실패 (HTTP ${res.status}) — 잠시 후 다시 시도해 주세요.`, 'error');
-            }
-            return false;
+            firebaseDirectFallback = true;
+            return await saveToFirebaseDirect();
           }
           const data = await res.json();
           if (data && data.ok) {
@@ -1161,10 +1302,8 @@
           }
           return false;
         } catch (e) {
-          if (scope === 'admin' || scope === 'restore') {
-            showToast('⚠️ 서버 연결 중 저장에 실패했습니다. 네트워크를 확인해 주세요.', 'error');
-          }
-          return false;
+          firebaseDirectFallback = true;
+          return await saveToFirebaseDirect();
         } finally {
           isSavingRemote = false;
         }
