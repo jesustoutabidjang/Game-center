@@ -218,7 +218,7 @@
       animation: floatPop 1.0s ease-out forwards;
     }
 
-    /* === v4.17 CINEMATIC GACHA ANIMATIONS === */
+    /* === v4.18 CINEMATIC GACHA ANIMATIONS === */
     @keyframes gachaSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
     @keyframes gachaSpinRev { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
     @keyframes gachaCorePulse {
@@ -272,7 +272,7 @@
     .gacha-shake-heavy { animation: gachaShakeHeavy 0.24s linear infinite; }
     .gacha-card-slam { animation: gachaCardSlam 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
 
-    /* === v4.17 PIXEL SPRITE ANIMATIONS & MIRRORED CONFRONTATION === */
+    /* === v4.18 PIXEL SPRITE ANIMATIONS & MIRRORED CONFRONTATION === */
     @keyframes pixelSpriteIdle {
       0%, 49.9% { background-position-x: 0%; }
       50%, 100% { background-position-x: 33.3333%; }
@@ -305,7 +305,7 @@
     <div class="w-full max-w-lg bg-[#121629]/95 border border-amber-400/30 rounded-2xl p-6 sm:p-8 shadow-2xl">
       <div class="text-center mb-6">
         <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-xs font-bold mb-3">
-          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> SHARED SERVER TCG DUEL ARENA · v4.17
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> SHARED SERVER TCG DUEL ARENA · v4.18
         </div>
         <h1 class="text-3xl sm:text-4xl font-black tracking-tight bg-gradient-to-r from-amber-300 via-yellow-100 to-amber-500 bg-clip-text text-transparent">
           DUEL CHRONICLE
@@ -360,7 +360,7 @@
       <div class="max-w-7xl mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-3">
           <span class="font-black text-lg tracking-tight bg-gradient-to-r from-amber-300 to-yellow-500 bg-clip-text text-transparent">
-            ⚔️ DUEL CHRONICLE <span class="text-[10px] font-bold text-amber-300/80 ml-1">v4.17</span>
+            ⚔️ DUEL CHRONICLE <span class="text-[10px] font-bold text-amber-300/80 ml-1">v4.18</span>
           </span>
           <span id="server-sync-badge" class="hidden sm:inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
             <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> 공용 서버 동기화 중
@@ -984,23 +984,21 @@
 
     function normalizePlayer(p, pid) {
       if (!p || typeof p !== 'object') return null;
-      return {
-        ...p,
-        id: p.id || pid,
-        coins: Number(p.coins || 0),
-        inventory: Array.isArray(p.inventory) ? p.inventory.filter(Boolean) : [],
-        ownedCardIds: Array.isArray(p.ownedCardIds) ? p.ownedCardIds : [],
-        deckUnits: Array.isArray(p.deckUnits) ? p.deckUnits : [],
-        deckSpecials: Array.isArray(p.deckSpecials) ? p.deckSpecials : [],
-        stats: {
-          battle_win: 0, ai_win: 0, pvp_win: 0, gacha_pull: 0,
-          enhance_try: 0, enhance_success: 0, boss_clear: 0, market_trade: 0,
-          ...(p.stats || {})
-        },
-        claimedQuests: Array.isArray(p.claimedQuests) ? p.claimedQuests : [],
-        clearedBosses: Array.isArray(p.clearedBosses) ? p.clearedBosses : [],
-        clearedStoryStages: Array.isArray(p.clearedStoryStages) ? p.clearedStoryStages : [],
-      };
+      if (!p.id) p.id = pid;
+      p.coins = Number(p.coins || 0);
+      if (!Array.isArray(p.inventory)) p.inventory = [];
+      else if (p.inventory.some(x => !x)) p.inventory = p.inventory.filter(Boolean);
+      if (!Array.isArray(p.ownedCardIds)) p.ownedCardIds = [];
+      if (!Array.isArray(p.deckUnits)) p.deckUnits = [];
+      if (!Array.isArray(p.deckSpecials)) p.deckSpecials = [];
+      if (!p.stats || typeof p.stats !== 'object') p.stats = {};
+      ['battle_win', 'ai_win', 'pvp_win', 'gacha_pull', 'enhance_try', 'enhance_success', 'boss_clear', 'market_trade'].forEach(k => {
+        p.stats[k] = Number(p.stats[k] || 0);
+      });
+      if (!Array.isArray(p.claimedQuests)) p.claimedQuests = [];
+      if (!Array.isArray(p.clearedBosses)) p.clearedBosses = [];
+      if (!Array.isArray(p.clearedStoryStages)) p.clearedStoryStages = [];
+      return p;
     }
 
     function normalizeBattleSide(s) {
@@ -4118,19 +4116,24 @@
           const foundSt = findStoryStage(battleState.storyStageId);
           if (foundSt) {
             const st = foundSt.stage;
-            if (!Array.isArray(player.clearedStoryStages)) player.clearedStoryStages = [];
-            const isFirst = !player.clearedStoryStages.includes(st.id);
-            const coinRew = isFirst ? Number(st.rewardCoins || 300) : Math.max(40, Math.round(Number(st.rewardCoins || 200) * 0.25));
-            player.coins += coinRew;
+            const livePlayer = getPlayer() || player;
+            if (!Array.isArray(livePlayer.clearedStoryStages)) livePlayer.clearedStoryStages = [];
+            const isFirst = !livePlayer.clearedStoryStages.includes(st.id);
+            const rawBase = (st.rewardCoins !== undefined && st.rewardCoins !== null && st.rewardCoins !== '') ? Number(st.rewardCoins) : 300;
+            const baseRew = Number.isFinite(rawBase) ? Math.max(0, rawBase) : 300;
+            const coinRew = isFirst ? baseRew : Math.max(40, Math.round(baseRew * 0.25));
+            livePlayer.coins = Number(livePlayer.coins || 0) + coinRew;
             let cardMsg = '';
             if (isFirst) {
-              player.clearedStoryStages.push(st.id);
+              livePlayer.clearedStoryStages.push(st.id);
               if (st.rewardCardId && getCardDef(st.rewardCardId)) {
-                addCardToPlayer(player, st.rewardCardId, 0);
+                addCardToPlayer(livePlayer, st.rewardCardId, 0);
                 cardMsg = ` & 최초 클리어 보상 카드 [${getCardDef(st.rewardCardId).name}] 획득!`;
               }
             }
-            battleState.log.unshift(`📜 스토리 [${st.code} ${st.title}] 클리어! +${coinRew} 코인${cardMsg}`);
+            const rewardNotice = `📜 스토리 [${st.code} ${st.title}] ${isFirst ? '최초 클리어!' : '클리어!'} +${coinRew.toLocaleString()} 코인${cardMsg}`;
+            battleState.log.unshift(rewardNotice);
+            showToast(rewardNotice, 'success');
             setTimeout(() => {
               openStoryCutscene(st.id, 'post', () => {
                 battleState = null;
@@ -7276,7 +7279,7 @@
       st.enemySprite = document.getElementById('adm-st-enemy-sp')?.value || 'belloc';
       st.enhanceLevel = Math.max(0, Math.min(15, Number(document.getElementById('adm-st-enh')?.value || 0)));
       st.smartSkillChance = Math.min(1, Math.max(0, Number(document.getElementById('adm-st-skill')?.value || 60) / 100));
-      st.rewardCoins = Math.max(0, Number(document.getElementById('adm-st-coins')?.value || 300));
+      const rawStCoins = document.getElementById('adm-st-coins')?.value; st.rewardCoins = Math.max(0, (rawStCoins === '' || rawStCoins === undefined) ? 300 : Number(rawStCoins));
       st.rewardCardId = document.getElementById('adm-st-rcard')?.value || '';
       st.unitCardIds = [...document.querySelectorAll('.adm-st-unit-chk:checked')].map(el => el.value);
       st.specialCardIds = [...document.querySelectorAll('.adm-st-spec-chk:checked')].map(el => el.value);
